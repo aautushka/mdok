@@ -1,6 +1,6 @@
 import subprocess
 import sys
-import pytest
+
 
 def test_spawn_pager_broken_pipe_no_stderr():
     code = """
@@ -36,5 +36,3 @@ def test_cli_broken_pipe_no_stderr():
     assert res.returncode == 0
     assert "BrokenPipeError" not in res.stderr
     assert "Exception ignored while finalizing file" not in res.stderr
-
-

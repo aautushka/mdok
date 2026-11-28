@@ -1,33 +1,39 @@
 import os
 import re
-from typing import ClassVar, Dict, List, Optional, Tuple, Union
+from typing import Any, ClassVar, Dict, List, Optional, Tuple, Union
+from urllib.parse import unquote
+
 from markdown_it.token import Token
 from rich.box import Box
 from rich.cells import cell_len
-from rich.console import Console, ConsoleOptions, RenderResult, Group
+from rich.console import Console, ConsoleOptions, Group, RenderResult
 from rich.markdown import (
+    BlockQuote,
+    CodeBlock,
+    Heading,
     Markdown,
     MarkdownContext,
     MarkdownElement,
     MarkdownIt,
-    TableBodyElement,
-    TableHeaderElement,
-    TableRowElement,
-    TableDataElement,
     Paragraph,
-    BlockQuote,
-    Heading,
-    Link,
+    TableBodyElement,
+    TableDataElement,
+    TableHeaderElement,
     UnknownElement,
 )
+from rich.padding import Padding
+from rich.panel import Panel
 from rich.segment import Segment
+from rich.style import Style
+from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text, TextType
-from rich.panel import Panel
-from rich.style import Style
 
-from mdok.theme import BOOKTABS, BOX_STYLES
 from mdok.canvas import rstrip_segments
+from mdok.images import DocImageItem
+from mdok.latex import enable_latex_math
+from mdok.mermaid import MermaidDiagram, is_mermaid_flowchart, parse_mermaid_flowchart
+from mdok.theme import BOOKTABS, BOX_STYLES
 
 
 def calculate_smart_column_widths(
@@ -147,7 +153,7 @@ def calculate_smart_column_widths(
             weights.append(0.0)
         else:
             avg_vol = total_lens[c] / (num_rows + 1)
-            weights.append(extra_wanted[c] * (avg_vol ** 1.5))
+            weights.append(extra_wanted[c] * (avg_vol**1.5))
 
     sum_weights = sum(weights) or 1.0
 
@@ -214,7 +220,7 @@ class DocTableElement(MarkdownElement):
             for cell in self.header.row.cells:
                 headers.append(cell.content.plain)
         elif self.body is not None and self.body.rows:
-            headers = [f"Col {i+1}" for i in range(len(self.body.rows[0].cells))]
+            headers = [f"Col {i + 1}" for i in range(len(self.body.rows[0].cells))]
 
         rows: List[List[str]] = []
         if self.body is not None:
@@ -283,7 +289,9 @@ class DocTableElement(MarkdownElement):
         # Apply smart column widths
         if column_count > 0:
             extra = table._extra_width
-            total_padding = sum(table._get_padding_width(i) for i in range(column_count))
+            total_padding = sum(
+                table._get_padding_width(i) for i in range(column_count)
+            )
             avail = max(column_count * 3, options.max_width - extra - total_padding)
             col_widths = calculate_smart_column_widths(headers, rows, avail)
             for col, w in zip(table.columns, col_widths):
@@ -295,6 +303,54 @@ class DocTableElement(MarkdownElement):
 
 
 BR_PATTERN = re.compile(r"(?i)<br\s*/?>")
+HTML_ANCHOR_INLINE_RE = re.compile(
+    r'^<a\b[^>]*\b(?:id|name)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)[^>]*>(?:\s*</a>)?|^</a>|^<a\b[^>]*\b(?:id|name)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)[^>]*/>',
+    re.IGNORECASE,
+)
+HTML_ANCHOR_LINE_RE = re.compile(
+    r'^(?:\s*<a\b[^>]*\b(?:id|name)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)[^>]*>(?:\s*</a>)?\s*|\s*<a\b[^>]*\b(?:id|name)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)[^>]*/>\s*)+$',
+    re.IGNORECASE,
+)
+
+
+def _html_anchor_block_rule(
+    state: Any, start_line: int, end_line: int, silent: bool
+) -> bool:
+    """Consume standalone `<a id="..."></a>` anchor lines without emitting empty paragraphs."""
+    pos = state.bMarks[start_line] + state.tShift[start_line]
+    max_pos = state.eMarks[start_line]
+    line_text = state.src[pos:max_pos].strip()
+    if not line_text.startswith("<"):
+        return False
+    if HTML_ANCHOR_LINE_RE.match(line_text):
+        if not silent:
+            state.line = start_line + 1
+        return True
+    return False
+
+
+def _html_anchor_inline_rule(state: Any, silent: bool) -> bool:
+    """Strip inline `<a id="..."></a>` / `<a name="..."></a>` bookmark tags while preserving technical `<Tag>` text."""
+    src = state.src
+    pos = state.pos
+    if src[pos] != "<":
+        return False
+    m = HTML_ANCHOR_INLINE_RE.match(src[pos:])
+    if not m:
+        return False
+    end_pos = pos + m.end()
+    # If the anchor was at the start of the line/pending buffer (or preceded by space)
+    # and is followed by spaces, consume one adjacent space run to avoid leading/double spaces.
+    if (pos == 0 or src[pos - 1] in (" ", "\t", "\n")) and end_pos < state.posMax:
+        while end_pos < state.posMax and src[end_pos] in (" ", "\t"):
+            if pos > 0 and src[pos - 1] in (" ", "\t"):
+                end_pos += 1
+            elif pos == 0:
+                end_pos += 1
+            else:
+                break
+    state.pos = end_pos
+    return True
 
 
 class DocTableDataElement(TableDataElement):
@@ -302,6 +358,12 @@ class DocTableDataElement(TableDataElement):
     Table data cell supporting <br>, <br/>, <br /> HTML line breaks
     inside table cells.
     """
+
+    def on_child_close(self, context: MarkdownContext, child: MarkdownElement) -> bool:
+        if isinstance(child, DocImageItem):
+            self.content.append_text(child.build_badge_text(context.console))
+            return False
+        return super().on_child_close(context, child)
 
     def on_text(self, context: MarkdownContext, text: TextType) -> None:
         code_style = context.console.get_style("markdown.code", default=None)
@@ -324,8 +386,24 @@ class DocTableDataElement(TableDataElement):
 
 class DocParagraph(Paragraph):
     """
-    Paragraph supporting <br>, <br/>, <br /> HTML line breaks.
+    Paragraph supporting <br>, <br/>, <br /> HTML line breaks and embedded Figure Cards.
     """
+
+    def on_enter(self, context: MarkdownContext) -> None:
+        super().on_enter(context)
+        self.blocks: List[Any] = []
+
+    def on_child_close(self, context: MarkdownContext, child: MarkdownElement) -> bool:
+        if isinstance(child, DocImageItem):
+            if self.text.plain.strip():
+                self.text.justify = None
+                self.blocks.append(self.text)
+                self.text = Text(justify="left")
+            elif self.text.plain:
+                self.text = Text(justify="left")
+            self.blocks.append(child)
+            return False
+        return super().on_child_close(context, child)
 
     def on_text(self, context: MarkdownContext, text: TextType) -> None:
         code_style = context.console.get_style("markdown.code", default=None)
@@ -352,9 +430,16 @@ class DocParagraph(Paragraph):
         # line wrapping to pad trailing spaces across the full width. Setting justify to None
         # preserves clean natural wrapping without phantom trailing spaces on yank.
         self.text.justify = None
-        yield self.text
-
-
+        if getattr(self, "blocks", None):
+            items: List[Any] = list(self.blocks)
+            if self.text.plain.strip():
+                items.append(self.text)
+            for idx, item in enumerate(items):
+                if idx > 0:
+                    yield Text("")
+                yield item
+        else:
+            yield self.text
 
 
 ALERT_TYPES = {
@@ -366,7 +451,6 @@ ALERT_TYPES = {
 }
 
 
-
 class DocBlockQuote(BlockQuote):
     """
     Enhanced blockquote supporting GitHub-style alert callouts:
@@ -376,6 +460,13 @@ class DocBlockQuote(BlockQuote):
     > [!IMPORTANT]
     > [!CAUTION]
     """
+
+    def on_enter(self, context: MarkdownContext) -> None:
+        self.style = context.console.get_style(self.style_name, default="none")
+        self.text = Text(justify="left")
+
+    def on_leave(self, context: MarkdownContext) -> None:
+        pass
 
     def __rich_console__(
         self, console: Console, options: ConsoleOptions
@@ -396,9 +487,9 @@ class DocBlockQuote(BlockQuote):
                     idx = el.text.plain.upper().find(first_word)
                     if idx != -1:
                         cut = idx + len(first_word)
-                        # Slice text past marker and strip leading space
-                        stripped_plain = el.text.plain[cut:].lstrip()
-                        el.text = Text(stripped_plain)
+                        sliced = el.text[cut:]
+                        ws_len = len(sliced.plain) - len(sliced.plain.lstrip())
+                        el.text = sliced[ws_len:] if ws_len > 0 else sliced
                     break
 
             content_renderables = list(self.elements)
@@ -418,6 +509,12 @@ class DocBlockQuote(BlockQuote):
 class DocHeading(Heading):
     """Heading rendered without trailing space padding."""
 
+    def on_child_close(self, context: MarkdownContext, child: MarkdownElement) -> bool:
+        if isinstance(child, DocImageItem):
+            self.text.append_text(child.build_badge_text(context.console))
+            return False
+        return super().on_child_close(context, child)
+
     def __rich_console__(
         self, console: Console, options: ConsoleOptions
     ) -> RenderResult:
@@ -427,6 +524,33 @@ class DocHeading(Heading):
         # without padding provide clean visual reading and zero phantom whitespace on yank.
         self.text.justify = None
         yield self.text
+
+
+class DocCodeBlock(CodeBlock):
+    """Code block that renders Mermaid flowcharts/graphs as visual terminal diagrams,
+    falling back to a standard raw CodeBlock if parsing or rendering fails for any reason."""
+
+    def __rich_console__(
+        self, console: Console, options: ConsoleOptions
+    ) -> RenderResult:
+        code = str(self.text).rstrip()
+        try:
+            if is_mermaid_flowchart(code, self.lexer_name):
+                graph = parse_mermaid_flowchart(code)
+                if graph.node_order:
+                    bg_style = Syntax.get_theme(self.theme).get_background_style()
+                    diagram_renderable = Padding(
+                        MermaidDiagram(graph), pad=1, style=bg_style, expand=True
+                    )
+                    rendered_segments = list(
+                        console.render(diagram_renderable, options)
+                    )
+                    if rendered_segments:
+                        yield from rendered_segments
+                        return
+        except Exception:
+            pass
+        yield from super().__rich_console__(console, options)
 
 
 class DocLink(MarkdownElement):
@@ -440,6 +564,12 @@ class DocLink(MarkdownElement):
         self.href = href
         self.title = title
         self.text = Text()
+
+    def on_child_close(self, context: MarkdownContext, child: MarkdownElement) -> bool:
+        if isinstance(child, DocImageItem):
+            self.text.append(child.label_text)
+            return False
+        return super().on_child_close(context, child)
 
     def on_text(
         self,
@@ -457,6 +587,7 @@ class DocMarkdown(Markdown):
     """
     Markdown renderer configured with document-grade elements and smart wide table breakout.
     """
+
     elements = Markdown.elements.copy()
     elements["heading_open"] = DocHeading
     elements["table_open"] = DocTableElement
@@ -464,7 +595,10 @@ class DocMarkdown(Markdown):
     elements["th_open"] = DocTableDataElement
     elements["paragraph_open"] = DocParagraph
     elements["blockquote_open"] = DocBlockQuote
+    elements["fence"] = DocCodeBlock
+    elements["code_block"] = DocCodeBlock
     elements["link_open"] = DocLink
+    elements["image"] = DocImageItem
 
     def __init__(
         self,
@@ -497,6 +631,19 @@ class DocMarkdown(Markdown):
             .enable("table")
             .disable("html_inline", "html_block")
         )
+        enable_latex_math(parser)
+        parser.block.ruler.before(
+            "paragraph", "html_anchor_block", _html_anchor_block_rule
+        )
+        parser.inline.ruler.after(
+            "backticks", "html_anchor_inline", _html_anchor_inline_rule
+        )
+        _orig_validate_link = parser.validateLink
+        parser.validateLink = lambda url: (
+            True
+            if url and url.strip().lower().startswith("file:")
+            else _orig_validate_link(url)
+        )
         self.parsed = parser.parse(markup)
 
         # Configure table box style and row separation
@@ -519,7 +666,9 @@ class DocMarkdown(Markdown):
             return "anchor", False, ""
 
         # Check external protocols
-        if href.startswith(("http://", "https://", "mailto:", "ftp://", "ftps://", "ssh://")):
+        if href.startswith(
+            ("http://", "https://", "mailto:", "ftp://", "ftps://", "ssh://")
+        ):
             return "external", False, href
 
         # Check anchor only
@@ -527,8 +676,8 @@ class DocMarkdown(Markdown):
             return "anchor", False, href
 
         # Local file reference
-        raw_target = href[7:] if href.startswith("file://") else href
-        file_path = raw_target.split("#", 1)[0].split("?", 1)[0]
+        raw_target = href.removeprefix("file://")
+        file_path = unquote(raw_target.split("#", 1)[0].split("?", 1)[0])
         if not file_path:
             return "anchor", False, href
 
@@ -571,7 +720,9 @@ class DocMarkdown(Markdown):
                 readable_table_cap = max(self.doc_width, 136)
                 max_table_w = min(readable_table_cap, max(self.doc_width, term_w - 6))
                 target_w = min(ideal_w, max_table_w)
-                target_margin = max(0, (term_w - target_w) // 2) if self.left_margin > 0 else 0
+                target_margin = (
+                    max(0, (term_w - target_w) // 2) if self.left_margin > 0 else 0
+                )
                 elem_options = options.update_width(target_w)
                 elem_margin = target_margin
             else:
@@ -606,6 +757,7 @@ class DocMarkdown(Markdown):
         self, console: Console, options: ConsoleOptions
     ) -> RenderResult:
         """Render markdown to the console, with breakout support for wide tables."""
+        self.links.clear()
         style = console.get_style(self.style, default="none")
         options = options.update(height=None)
         context = MarkdownContext(
@@ -653,20 +805,30 @@ class DocMarkdown(Markdown):
                 if not link_text:
                     link_text = target_path or href
 
-                bracket_style = console.get_style("markdown.link.bracket", default="dim #6272a4")
+                bracket_style = console.get_style(
+                    "markdown.link.bracket", default="dim #6272a4"
+                )
                 if link_type == "file":
                     if exists:
                         icon = "📄 "
-                        target_style = console.get_style("markdown.link.file", default="bold bright_cyan")
+                        target_style = console.get_style(
+                            "markdown.link.file", default="bold bright_cyan"
+                        )
                     else:
                         icon = "⚠️ "
-                        target_style = console.get_style("markdown.link.file.missing", default="bold red")
+                        target_style = console.get_style(
+                            "markdown.link.file.missing", default="bold red"
+                        )
                 elif link_type == "anchor":
                     icon = "§ "
-                    target_style = console.get_style("markdown.link.anchor", default="italic cyan")
+                    target_style = console.get_style(
+                        "markdown.link.anchor", default="italic cyan"
+                    )
                 else:
                     icon = "🌐 "
-                    target_style = console.get_style("markdown.link.external", default="underline bright_blue")
+                    target_style = console.get_style(
+                        "markdown.link.external", default="underline bright_blue"
+                    )
 
                 if self.hyperlinks and href:
                     target_style = target_style + Style(link=href)
@@ -685,16 +847,18 @@ class DocMarkdown(Markdown):
                 else:
                     resolved_target = target_path or href
 
-                self.links.append({
-                    "href": href,
-                    "type": link_type,
-                    "exists": exists,
-                    "path": target_path,
-                    "target": resolved_target,
-                    "text": link_text,
-                    "icon": icon.strip(),
-                    "display": f"{icon}{link_text}",
-                })
+                self.links.append(
+                    {
+                        "href": href,
+                        "type": link_type,
+                        "exists": exists,
+                        "path": target_path,
+                        "target": resolved_target,
+                        "text": link_text,
+                        "icon": icon.strip(),
+                        "display": f"{icon}{link_text}",
+                    }
+                )
 
                 context.enter_style(bracket_style)
                 context.on_text("[", node_type)
@@ -758,7 +922,11 @@ class DocMarkdown(Markdown):
                     if should_render:
                         if not context.stack:
                             yield from self._render_top_element(
-                                console, options, element, new_line and node_type != "inline", _new_line_segment
+                                console,
+                                options,
+                                element,
+                                new_line and node_type != "inline",
+                                _new_line_segment,
                             )
                         else:
                             if new_line and node_type != "inline":

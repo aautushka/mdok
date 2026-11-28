@@ -1,10 +1,8 @@
-import pytest
-import re
 from rich.console import Console
 from rich.table import Table
-from mdok.theme import BOOKTABS
 
 from mdok.renderer import calculate_smart_column_widths
+from mdok.theme import BOOKTABS
 
 
 def test_smart_column_calculation():
@@ -68,13 +66,14 @@ def test_smart_column_calculation():
 
 def test_doc_markdown_rendering():
     from rich.cells import cell_len
+
     assert cell_len("✅") == 2
     assert cell_len("Event") == 5
 
 
 def test_wide_table_breakout_end_to_end():
-    from mdok.renderer import DocMarkdown
     from mdok.canvas import DocumentCanvas
+    from mdok.renderer import DocMarkdown
 
     md_content = """# Architecture Overview
 
@@ -110,7 +109,9 @@ This is a following paragraph that should also remain centered at standard readi
     lines = output.splitlines()
 
     # Verify paragraph lines start with around left_margin (36) spaces
-    para_lines = [l for l in lines if "regular paragraph" in l or "standard document margins" in l]
+    para_lines = [
+        l for l in lines if "regular paragraph" in l or "standard document margins" in l
+    ]
     assert len(para_lines) > 0
     for pl in para_lines:
         leading_spaces = len(pl) - len(pl.lstrip(" "))
@@ -143,8 +144,8 @@ def test_ultrawide_terminal_caps_table_and_preserves_margins():
     edge-to-edge. It must be strictly capped at max 136 columns and centered with
     generous margins (>= 57 cols on each side) to keep line lengths human-readable.
     """
-    from mdok.renderer import DocMarkdown
     from mdok.canvas import DocumentCanvas
+    from mdok.renderer import DocMarkdown
 
     md_content = """# Wide Doc
 
@@ -187,8 +188,8 @@ def test_ultrawide_terminal_caps_table_and_preserves_margins():
 
 
 def test_narrow_table_stays_within_doc_width():
-    from mdok.renderer import DocMarkdown
     from mdok.canvas import DocumentCanvas
+    from mdok.renderer import DocMarkdown
 
     md_content = """# Small Document
 
@@ -231,7 +232,16 @@ Outro paragraph.
 
 
 def test_user_8_column_table_budgeting():
-    headers = ["Event", "Provided", "✅ Send Event", "❌ Prohibited", "❌ Prohibited", "✅ Allowed", "❌ Prohibited", "Endpoint"]
+    headers = [
+        "Event",
+        "Provided",
+        "✅ Send Event",
+        "❌ Prohibited",
+        "❌ Prohibited",
+        "✅ Allowed",
+        "❌ Prohibited",
+        "Endpoint",
+    ]
     rows = [
         [
             "Event",
@@ -340,15 +350,19 @@ def test_complex_matrix_table():
 """
 
     from mdok.renderer import DocMarkdown
+
     doc = DocMarkdown(md_content, doc_width=120, term_width=120)
 
     import mdok.renderer
+
     captured_data = []
     orig_calc = mdok.renderer.calculate_smart_column_widths
+
     def debug_calc(h, r, avail):
         res = orig_calc(h, r, avail)
         captured_data.append((h, r, avail, res))
         return res
+
     mdok.renderer.calculate_smart_column_widths = debug_calc
     c = Console(width=120, record=True, _environ={})
     c.print(doc)

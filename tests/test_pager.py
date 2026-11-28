@@ -1,13 +1,13 @@
 import os
 import shutil
-import pytest
+
 from mdok.pager import (
+    build_editor_cmd,
+    build_less_cmd,
     build_pager_cmd,
-    should_use_pager,
     detect_best_pager,
     resolve_pager,
-    build_less_cmd,
-    build_editor_cmd,
+    should_use_pager,
     spawn_pager,
 )
 
@@ -28,21 +28,31 @@ def test_build_less_cmd():
 
 
 def test_build_editor_cmd_nvim():
-    cmd = build_editor_cmd("nvim", "/tmp/test.ansi", filename="README.md", search_query="Installation")
+    cmd = build_editor_cmd(
+        "nvim", "/tmp/test.ansi", filename="README.md", search_query="Installation"
+    )
     assert "nvim" in cmd[0]
     assert "--clean" not in cmd  # User's personal config/plugins should load
     assert any("terminal cat /tmp/test.ansi" in arg for arg in cmd)
-    assert any("nnoremap <buffer> <silent> q :call MdokSmartQuit()<CR>" in arg for arg in cmd)
+    assert any(
+        "nnoremap <buffer> <silent> q :call MdokSmartQuit()<CR>" in arg for arg in cmd
+    )
     assert any("nnoremap <buffer> <silent> Q :qa!<CR>" in arg for arg in cmd)
-    assert any("nnoremap <buffer> <silent> G :call MdokJumpToEnd()<CR>" in arg for arg in cmd)
+    assert any(
+        "nnoremap <buffer> <silent> G :call MdokJumpToEnd()<CR>" in arg for arg in cmd
+    )
     assert any("nnoremap <buffer> <silent> <Space> <C-f>" in arg for arg in cmd)
     assert any("nnoremap <buffer> <silent> n nzz" in arg for arg in cmd)
     assert any("ignorecase" in arg for arg in cmd)
     assert any("clipboard^=unnamed,unnamedplus" in arg for arg in cmd)
     assert any("mouse=a" in arg for arg in cmd)
     assert any("Installation" in arg for arg in cmd)
-    assert any("nnoremap <buffer> <silent> i :call MdokEditSource()<CR>" in arg for arg in cmd)
-    assert not any("nnoremap <buffer> <silent> e :call MdokEditSource()<CR>" in arg for arg in cmd)
+    assert any(
+        "nnoremap <buffer> <silent> i :call MdokEditSource()<CR>" in arg for arg in cmd
+    )
+    assert not any(
+        "nnoremap <buffer> <silent> e :call MdokEditSource()<CR>" in arg for arg in cmd
+    )
 
 
 def test_build_editor_cmd_preserves_temp_file_placeholder():
@@ -53,7 +63,9 @@ def test_build_editor_cmd_preserves_temp_file_placeholder():
 
 
 def test_build_editor_cmd_vim():
-    cmd = build_editor_cmd("vim", "/tmp/test.ansi", filename="README.md", search_query="Installation")
+    cmd = build_editor_cmd(
+        "vim", "/tmp/test.ansi", filename="README.md", search_query="Installation"
+    )
     assert "vim" in cmd[0]
     assert "--clean" not in cmd  # User's personal config/plugins should load
     assert any("startify_disable_at_vimenter" in arg for arg in cmd)
@@ -68,26 +80,42 @@ def test_build_editor_cmd_vim():
     assert any("G :call MdokJumpToEnd()<CR>" in arg for arg in cmd)
     assert any("nnoremap <buffer> <silent> <Space> <C-f>" in arg for arg in cmd)
     assert any("ignorecase" in arg for arg in cmd)
-    assert any("nnoremap <buffer> <silent> i :call MdokEditSource()<CR>" in arg for arg in cmd)
-    assert not any("nnoremap <buffer> <silent> e :call MdokEditSource()<CR>" in arg for arg in cmd)
+    assert any(
+        "nnoremap <buffer> <silent> i :call MdokEditSource()<CR>" in arg for arg in cmd
+    )
+    assert not any(
+        "nnoremap <buffer> <silent> e :call MdokEditSource()<CR>" in arg for arg in cmd
+    )
     # TermClose is a Neovim event; Vim throws E216 if used
     assert not any("TermClose" in arg for arg in cmd)
 
 
 def test_build_editor_cmd_nvim_with_left_margin():
-    cmd = build_editor_cmd("nvim", "/tmp/test.ansi", filename="README.md", left_margin=20)
+    cmd = build_editor_cmd(
+        "nvim", "/tmp/test.ansi", filename="README.md", left_margin=20
+    )
     assert any("leftabove vnew" in arg for arg in cmd)
     assert any("vertical resize 19" in arg for arg in cmd)
     assert any("winfixwidth" in arg for arg in cmd)
     assert any("fillchars+=vert:" in arg for arg in cmd)
     assert any("WinSeparator" in arg for arg in cmd)
     assert any("WinClosed" in arg and "qa!" in arg for arg in cmd)
-    assert any("execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'" in arg for arg in cmd)
-    assert not any("execute 'nnoremap <buffer> <silent> e <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'" in arg for arg in cmd)
+    assert any(
+        "execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'"
+        in arg
+        for arg in cmd
+    )
+    assert not any(
+        "execute 'nnoremap <buffer> <silent> e <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'"
+        in arg
+        for arg in cmd
+    )
 
 
 def test_build_editor_cmd_vim_with_left_margin():
-    cmd = build_editor_cmd("vim", "/tmp/test.ansi", filename="README.md", left_margin=15)
+    cmd = build_editor_cmd(
+        "vim", "/tmp/test.ansi", filename="README.md", left_margin=15
+    )
     assert any("leftabove vnew" in arg for arg in cmd)
     assert any("vertical resize 14" in arg for arg in cmd)
     assert any("winfixwidth" in arg for arg in cmd)
@@ -96,13 +124,23 @@ def test_build_editor_cmd_vim_with_left_margin():
     assert any("clear WinSeparator" in arg for arg in cmd)
     assert any("noruler" in arg for arg in cmd)
     assert any("BufWipeout" in arg and "qa!" in arg for arg in cmd)
-    assert any("execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'" in arg for arg in cmd)
-    assert not any("execute 'nnoremap <buffer> <silent> e <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'" in arg for arg in cmd)
+    assert any(
+        "execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'"
+        in arg
+        for arg in cmd
+    )
+    assert not any(
+        "execute 'nnoremap <buffer> <silent> e <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'"
+        in arg
+        for arg in cmd
+    )
 
 
 def test_detect_best_pager_hierarchy(monkeypatch):
     # Case 1: less is available
-    monkeypatch.setattr(shutil, "which", lambda cmd: f"/bin/{cmd}" if cmd == "less" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda cmd: f"/bin/{cmd}" if cmd == "less" else None
+    )
     assert detect_best_pager() == "less"
 
     # Case 2: nothing available
@@ -152,12 +190,49 @@ def test_spawn_pager_streams_content(capfd):
 
 def test_should_use_pager():
     # Force pager on
-    assert should_use_pager(is_tty=True, force_pager=True, no_pager=False, line_count=5, term_height=24) is True
+    assert (
+        should_use_pager(
+            is_tty=True, force_pager=True, no_pager=False, line_count=5, term_height=24
+        )
+        is True
+    )
     # Force pager off
-    assert should_use_pager(is_tty=True, force_pager=False, no_pager=True, line_count=50, term_height=24) is False
+    assert (
+        should_use_pager(
+            is_tty=True, force_pager=False, no_pager=True, line_count=50, term_height=24
+        )
+        is False
+    )
     # Non-tty output should not page by default
-    assert should_use_pager(is_tty=False, force_pager=False, no_pager=False, line_count=50, term_height=24) is False
+    assert (
+        should_use_pager(
+            is_tty=False,
+            force_pager=False,
+            no_pager=False,
+            line_count=50,
+            term_height=24,
+        )
+        is False
+    )
     # Auto-detection: line count exceeds terminal height - 2
-    assert should_use_pager(is_tty=True, force_pager=False, no_pager=False, line_count=23, term_height=24) is True
+    assert (
+        should_use_pager(
+            is_tty=True,
+            force_pager=False,
+            no_pager=False,
+            line_count=23,
+            term_height=24,
+        )
+        is True
+    )
     # Auto-detection: line count fits in terminal
-    assert should_use_pager(is_tty=True, force_pager=False, no_pager=False, line_count=10, term_height=24) is False
+    assert (
+        should_use_pager(
+            is_tty=True,
+            force_pager=False,
+            no_pager=False,
+            line_count=10,
+            term_height=24,
+        )
+        is False
+    )

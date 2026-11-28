@@ -1,8 +1,7 @@
-import pytest
 from rich.console import Console
 from rich.text import Text
 
-from mdok.canvas import CanvasConfig, calculate_dimensions, DocumentCanvas
+from mdok.canvas import CanvasConfig, DocumentCanvas, calculate_dimensions
 
 
 def test_calculate_dimensions_wide_terminal():
@@ -82,8 +81,11 @@ def test_document_canvas_no_trailing_whitespace():
 def test_doc_markdown_canvas_no_trailing_whitespace():
     # Verify that DocMarkdown with canvas layout does not emit trailing spaces
     from mdok.renderer import DocMarkdown
+
     console = Console(width=100, record=True)
-    md_text = "# Header\n\nThis is a paragraph with several words.\n\n- Bullet 1\n- Bullet 2"
+    md_text = (
+        "# Header\n\nThis is a paragraph with several words.\n\n- Bullet 1\n- Bullet 2"
+    )
     doc_md = DocMarkdown(
         md_text,
         doc_width=60,

@@ -29,6 +29,7 @@ Syntax highlighting uses Pygments themes with language tags:
 ```python
 from mda.canvas import calculate_dimensions
 
+
 def preview_canvas(term_width: int = 140):
     doc_width, left_margin = calculate_dimensions(term_width)
     print(f"Reading width: {doc_width} cols | Left margin: {left_margin} cols")

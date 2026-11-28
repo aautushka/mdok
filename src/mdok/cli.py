@@ -1,21 +1,20 @@
 import argparse
 import io
-import sys
 import os
 import shutil
+import sys
 import zipfile
-from typing import Optional, List, Tuple, Union
+from typing import List, Optional, Tuple, Union
+
 from rich.console import Console
-from rich.theme import Theme
 
 from mdok import __version__
-from mdok.theme import DEFAULT_THEME, BOX_STYLES
-from mdok.canvas import CanvasConfig, calculate_dimensions, DocumentCanvas
-from mdok.renderer import DocMarkdown
+from mdok.canvas import CanvasConfig, DocumentCanvas, calculate_dimensions
 from mdok.docx import DocxDocument
-from mdok.pager import build_pager_cmd, should_use_pager, spawn_pager
 from mdok.editor import write_vim_companion
-
+from mdok.pager import build_pager_cmd, should_use_pager, spawn_pager
+from mdok.renderer import DocMarkdown
+from mdok.theme import BOX_STYLES, DEFAULT_THEME
 
 
 def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
@@ -194,7 +193,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     content_text, docx_source = read_input(args.file)
     if content_text is None and docx_source is None:
         if args.file == "-":
-            sys.stderr.write("mdok: no input provided via stdin or file. Use 'mdok --help' for usage.\n")
+            sys.stderr.write(
+                "mdok: no input provided via stdin or file. Use 'mdok --help' for usage.\n"
+            )
             return 1
         return 0
 
@@ -257,7 +258,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if out_dir:
             os.makedirs(out_dir, exist_ok=True)
         buf = io.StringIO()
-        file_console = Console(file=buf, theme=DEFAULT_THEME, width=doc_width, force_terminal=True)
+        file_console = Console(
+            file=buf, theme=DEFAULT_THEME, width=doc_width, force_terminal=True
+        )
         file_console.print(canvas)
         content = buf.getvalue().rstrip() + "\n"
         with open(args.render_ansi, "w", encoding="utf-8") as f_out:
@@ -288,7 +291,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             if raw_lines > (term_height - 2):
                 line_count = raw_lines
             else:
-                line_count = sum(1 for _ in console.render_lines(canvas, console.options))
+                line_count = sum(
+                    1 for _ in console.render_lines(canvas, console.options)
+                )
         else:
             line_count = sum(1 for _ in console.render_lines(canvas, console.options))
 
@@ -312,7 +317,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             if hasattr(document_renderable, "left_margin"):
                 document_renderable.left_margin = 0
             if hasattr(document_renderable, "term_width"):
-                document_renderable.term_width = max(doc_width, term_width - left_margin)
+                document_renderable.term_width = max(
+                    doc_width, term_width - left_margin
+                )
             canvas.left_margin = 0
 
         def make_companion(ansi_path: str) -> None:
@@ -331,8 +338,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         spawn_kwargs = {}
         try:
             import inspect
+
             sig = inspect.signature(spawn_pager)
-            if "companion_fn" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+            if "companion_fn" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            ):
                 spawn_kwargs["companion_fn"] = make_companion
         except Exception:
             pass

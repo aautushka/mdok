@@ -1,14 +1,15 @@
 import io
 import os
-from pathlib import Path
 import zipfile
+from pathlib import Path
+
 import pytest
 from rich.console import Console
 
-from mdok.docx import DocxDocument, NumberingTracker
-from mdok.canvas import CanvasConfig, calculate_dimensions, DocumentCanvas
-from mdok.theme import DEFAULT_THEME
+from mdok.canvas import CanvasConfig, DocumentCanvas, calculate_dimensions
 from mdok.cli import main
+from mdok.docx import DocxDocument
+from mdok.theme import DEFAULT_THEME
 
 SAMPLE_DOCX = os.path.expanduser("~/Downloads/Termination_agreement_template.docx")
 
@@ -203,7 +204,7 @@ def create_in_memory_docx() -> io.BytesIO:
 def test_docx_document_in_memory():
     docx_bytes = create_in_memory_docx().getvalue()
     doc = DocxDocument(docx_bytes)
-    
+
     console = Console(theme=DEFAULT_THEME, width=100)
     lines = list(console.render_lines(doc, console.options))
     full_text = "\n".join("".join(seg.text for seg in line) for line in lines)
@@ -246,7 +247,7 @@ def test_docx_sample_file():
 def test_docx_canvas_centering():
     docx_bytes = create_in_memory_docx().getvalue()
     doc = DocxDocument(docx_bytes)
-    
+
     config = CanvasConfig(max_width=60, center=True)
     doc_w, left_m = calculate_dimensions(100, config)
     canvas = DocumentCanvas(doc, doc_width=doc_w, left_margin=left_m)
@@ -254,7 +255,7 @@ def test_docx_canvas_centering():
     console = Console(theme=DEFAULT_THEME, width=100)
     lines = list(console.render_lines(canvas, console.options))
     rendered = ["".join(seg.text for seg in line) for line in lines]
-    
+
     # Check that non-empty lines start with left margin indentation
     for line in rendered:
         if line.strip():
@@ -263,6 +264,7 @@ def test_docx_canvas_centering():
 
 def test_real_world_docx_files():
     import glob
+
     files = glob.glob(os.path.expanduser("~/Downloads/*.docx"))
     console = Console(theme=DEFAULT_THEME, width=90)
     for f in files:

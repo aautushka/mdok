@@ -1,9 +1,10 @@
 import os
 import tempfile
-import pytest
+
 from rich.console import Console
-from mdok.theme import DEFAULT_THEME
+
 from mdok.renderer import DocMarkdown
+from mdok.theme import DEFAULT_THEME
 
 
 def test_classify_link_types():
@@ -76,7 +77,9 @@ def test_render_local_file_link_missing():
 
 
 def test_render_anchor_and_external_links():
-    content = "Jump to [§ Quickstart](#quickstart) or visit [Website](https://example.com)."
+    content = (
+        "Jump to [§ Quickstart](#quickstart) or visit [Website](https://example.com)."
+    )
     md = DocMarkdown(content, doc_width=80)
 
     console = Console(theme=DEFAULT_THEME, record=True, width=80)
@@ -139,3 +142,75 @@ def test_subtle_brackets_and_distinct_text_style():
         # Link text must be distinct (bold) and not dimmed
         assert link_style.bold is True
         assert link_style.dim is not True
+
+
+def test_file_uri_links_do_not_bleed():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        existing_py = os.path.join(tmpdir, "module.py")
+        with open(existing_py, "w") as f:
+            f.write("class Widget:\n    pass\n")
+
+        existing_uri = f"file://{existing_py}#L1"
+        missing_uri = "file:///nonexistent/path/to/module.py#L42"
+
+        cases = [
+            (f"Keep [Widget]({existing_uri}) as the base.", "[📄 Widget]"),
+            (f"Keep [Widget]({missing_uri}) as the base.", "[⚠️ Widget]"),
+            (f"- Keep [Widget]({existing_uri}) in list.", "[📄 Widget]"),
+            (f"1. Keep [`Widget`]({existing_uri}) with inline code.", "[📄 Widget]"),
+            (
+                f"| Col1 | Col2 |\n| --- | --- |\n| Keep [Widget]({existing_uri}) | ok |",
+                "[📄 Widget]",
+            ),
+            (f"> Keep [Widget]({existing_uri}) in quote.", "[📄 Widget]"),
+        ]
+        for content, expected_badge in cases:
+            md = DocMarkdown(content, doc_width=80)
+            console = Console(theme=DEFAULT_THEME, record=True, width=80)
+            with console.capture() as capture:
+                console.print(md)
+            output = capture.get()
+            assert "file://" not in output, (
+                f"file:// bled into output for case: {content!r}\nTokens: {md.parsed}\nOutput:\n{output}"
+            )
+            assert expected_badge in output, (
+                f"Expected {expected_badge!r} in output for case: {content!r}\nOutput:\n{output}"
+            )
+
+
+def test_html_anchor_id_and_name_tags_are_stripped_cleanly():
+    markup = """<a id="p07-11"></a>
+## <a id="sec-header"></a> Section 7.11: Memory Layout
+
+Paragraph with inline <a id="inline-mark"></a> anchor and <a name='legacy-mark'></a> named anchor.
+
+- List item with <a id="item-1" /> self-closing anchor
+- Technical C++ type `vector<PositionedPage>` and raw <PositionedPage> stay intact
+- Inline code `<a id="p07-11"></a>` stays literal
+
+| Column | Details |
+| --- | --- |
+| <a id="row-1"></a> Row 1 | `std::unique_ptr<Node>` and <HAS-SETTER> |
+"""
+    md = DocMarkdown(markup, doc_width=88)
+    console = Console(theme=DEFAULT_THEME, record=True, width=88)
+    with console.capture() as capture:
+        console.print(md)
+    output = capture.get()
+
+    # None of the HTML anchor tags Outside code spans should appear in rendered output
+    assert '<a id="p07-11"></a>' in output  # only from the inline code bullet!
+    assert output.count('<a id="p07-11"></a>') == 1
+    assert "sec-header" not in output
+    assert "inline-mark" not in output
+    assert "legacy-mark" not in output
+    assert "item-1" not in output
+    assert "row-1" not in output
+
+    # Surrounding content and technical angle-bracket tags must be preserved
+    assert "Section 7.11: Memory Layout" in output
+    assert "Paragraph with inline anchor and named anchor." in output
+    assert "List item with self-closing anchor" in output
+    assert "<PositionedPage>" in output
+    assert "<HAS-SETTER>" in output
+    assert "Row 1" in output

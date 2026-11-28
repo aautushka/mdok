@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+
 import pytest
 
 
@@ -17,12 +18,20 @@ def test_nvim_save_no_hit_enter():
     with open(src_md, "w") as f:
         f.write("# Hello\n\nContent here.\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "--no-center", "-w", "80"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "--no-center",
+            "-w",
+            "80",
+        ],
+        check=True,
+    )
 
     # We will test running nvim interactively with pty, sending 'e', ':w\r', and checking if 'Press ENTER' appears.
     nvim_bin = shutil.which("nvim")
@@ -36,11 +45,18 @@ def test_nvim_save_no_hit_enter():
         os.dup2(slave, 2)
         os.close(slave)
         os.environ["TERM"] = "xterm-256color"
-        os.execv(nvim_bin, [
-            nvim_bin, "-u", "NORC",
-            "-c", f"source {ansi_path}.vim",
-            "-c", "call MdokEditSource()",
-        ])
+        os.execv(
+            nvim_bin,
+            [
+                nvim_bin,
+                "-u",
+                "NORC",
+                "-c",
+                f"source {ansi_path}.vim",
+                "-c",
+                "call MdokEditSource()",
+            ],
+        )
     else:
         os.close(slave)
         time.sleep(0.5)
@@ -82,12 +98,20 @@ def test_vim_save_no_hit_enter():
     with open(src_md, "w") as f:
         f.write("# Hello\n\nContent here.\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "--no-center", "-w", "80"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "--no-center",
+            "-w",
+            "80",
+        ],
+        check=True,
+    )
 
     vim_bin = shutil.which("vim")
     master, slave = pty.openpty()
@@ -100,11 +124,19 @@ def test_vim_save_no_hit_enter():
         os.dup2(slave, 2)
         os.close(slave)
         os.environ["TERM"] = "xterm-256color"
-        os.execv(vim_bin, [
-            vim_bin, "--clean", "-u", "NORC",
-            "-c", f"source {ansi_path}.vim",
-            "-c", "call MdokEditSource()",
-        ])
+        os.execv(
+            vim_bin,
+            [
+                vim_bin,
+                "--clean",
+                "-u",
+                "NORC",
+                "-c",
+                f"source {ansi_path}.vim",
+                "-c",
+                "call MdokEditSource()",
+            ],
+        )
     else:
         os.close(slave)
         time.sleep(0.5)

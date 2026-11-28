@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mdok"
-version = "0.1.5"
+version = "0.1.6"
 description = "A document-grade terminal markdown reader with responsive centering and clean tables"
 readme = "README.md"
 license = "MIT"
@@ -41,6 +41,7 @@ dependencies = [
     "rich>=13.0.0",
     "markdown-it-py>=3.0.0",
     "pygments>=2.15.0",
+    "pillow>=10.0.0",
 ]
 
 [project.optional-dependencies]
@@ -59,3 +60,7 @@ Issues = "https://github.com/aautushka/mdok/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+

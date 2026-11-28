@@ -1,6 +1,6 @@
-import pytest
 from rich.console import Console
-from mdok.renderer import DocMarkdown, DocParagraph
+
+from mdok.renderer import DocMarkdown
 
 TABLE_WITH_BR_MD = """
 | Command | Usage |
@@ -48,20 +48,3 @@ def test_code_literal_br_not_split():
     output = capture.get()
     assert "<br>" in output
     assert "<br/>" in output
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

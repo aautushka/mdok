@@ -2,15 +2,13 @@ import json
 import os
 import re
 import sys
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 # Pattern matching ANSI escape sequences and OSC 8 hyperlinks
-ANSI_ESCAPE_RE = re.compile(
-    r"\x1b\[[0-9;]*[a-zA-Z]|\x1b\]8;;[^\x1b]*\x1b\\|\x1b\]8;;\x1b\\"
-)
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]|\x1b\]8;[^\x1b]*\x1b\\")
 
 # Pattern matching mdok link format in plain text: [icon text]
-MDOK_LINK_RE = re.compile(r"\[([📄⚠️§🌐]\ufe0f?)\s*([^\]]+)\]")
+MDOK_LINK_RE = re.compile(r"\[([📄⚠️§🌐🖼️]\ufe0f?)\s*([^\]]+)\]")
 
 
 def strip_ansi(text: str) -> str:
@@ -42,11 +40,12 @@ def build_link_manifest(
         for match in MDOK_LINK_RE.finditer(clean):
             icon = match.group(1)
             inner_text = match.group(2).strip().lstrip("\ufe0f").strip()
-            prefix_bytes = len(clean[:match.start()].encode("utf-8"))
+            prefix_bytes = len(clean[: match.start()].encode("utf-8"))
             match_bytes = len(match.group(0).encode("utf-8"))
-            col_start = prefix_bytes + 1  # 1-based UTF-8 byte index matching Vim col('.')
+            col_start = (
+                prefix_bytes + 1
+            )  # 1-based UTF-8 byte index matching Vim col('.')
             col_end = prefix_bytes + match_bytes
-
 
             # Find matching metadata: by text first, or sequential
             matched_link = links_by_text.get(inner_text)
@@ -88,7 +87,9 @@ def generate_vim_script(
     navigation stack, 'gf' link following, and '<C-o>' back-navigation.
     """
     abs_ansi = os.path.abspath(ansi_path)
-    abs_source = os.path.abspath(source_file) if source_file and source_file != "-" else ""
+    abs_source = (
+        os.path.abspath(source_file) if source_file and source_file != "-" else ""
+    )
     python_bin = sys.executable
 
     # Serialize links to JSON for safe vim evaluation
@@ -107,7 +108,7 @@ def generate_vim_script(
         cli_opts.append("--no-lines")
     cli_opts_str = " ".join(cli_opts)
 
-    script = f'''" mdok navigation script
+    script = f"""" mdok navigation script
 set hidden
 
 if !exists('g:mdok_nav_init')
@@ -193,7 +194,7 @@ if !exists('g:mdok_nav_init')
 
     " 2. Match pattern on current line
     if exists('b:mdok_links_by_text')
-      let l:pat = '\\[[📄⚠️§🌐]\\%uFE0F\\?\\s*\\([^]]\\+\\)\\]'
+      let l:pat = '\\[[📄⚠️§🌐🖼]\\%uFE0F\\?\\s*\\([^]]\\+\\)\\]'
       let l:start = 0
       while 1
         let l:idx = match(a:line_text, l:pat, l:start)
@@ -205,7 +206,7 @@ if !exists('g:mdok_nav_init')
         let l:s_col = l:idx + 1
         let l:e_col = l:idx + l:m_len
         if a:col >= l:s_col && a:col <= l:e_col
-          let l:inner = substitute(l:m, '^\\[[📄⚠️§🌐]\\%uFE0F\\?\\s*', '', '')
+          let l:inner = substitute(l:m, '^\\[[📄⚠️§🌐🖼]\\%uFE0F\\?\\s*', '', '')
           let l:inner = substitute(l:inner, '\\]$', '', '')
           let l:inner = trim(l:inner)
           if has_key(b:mdok_links_by_text, l:inner)
@@ -250,6 +251,12 @@ if !exists('g:mdok_nav_init')
         return
       endif
       call s:open_rendered_doc(l:target)
+    elseif l:type ==# 'image'
+      if !get(l:link, 'exists', 0)
+        echohl ErrorMsg | echo "mdok: Image file not found: " . l:target | echohl None
+        return
+      endif
+      call s:open_external_url(l:target)
     elseif l:type ==# 'anchor'
       call s:jump_to_anchor(l:link)
     elseif l:type ==# 'external'
@@ -541,7 +548,7 @@ if !exists('g:mdok_nav_init')
     let l:t = substitute(a:text, '[\x7c\u2500-\u257f\u2550-\u256c\u2022\u00b7]', ' ', 'g')
     " Strip link tags [icon text]
     let l:t = substitute(l:t, '\\%uFE0F\\?', '', 'g')
-    let l:t = substitute(l:t, '\\[[📄⚠️§🌐]', '', 'g')
+    let l:t = substitute(l:t, '\\[[📄⚠️§🌐🖼]', '', 'g')
     let l:t = substitute(l:t, '\\]', '', 'g')
     " Strip markdown bullets/dashes at line start
     let l:t = substitute(l:t, '^\\s*[*+-]\\s\\+', '', '')
@@ -922,7 +929,7 @@ nnoremap <buffer> <silent> <C-w>w <Nop>
 nnoremap <buffer> <silent> <C-w>W <Nop>
 nnoremap <buffer> <silent> L :!less -R -i -j.5 -g -J --use-color -DSkY {abs_ansi}<CR>
 tnoremap <buffer> <silent> <Esc> <C-\\><C-n>
-'''
+"""
     return script
 
 

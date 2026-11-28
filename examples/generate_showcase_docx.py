@@ -21,8 +21,8 @@ Features demonstrated:
 """
 
 import io
-from pathlib import Path
 import zipfile
+from pathlib import Path
 
 
 def build_showcase_docx() -> bytes:

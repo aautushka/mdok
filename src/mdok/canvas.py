@@ -1,14 +1,14 @@
-import shutil
 from dataclasses import dataclass
-from typing import Optional, Tuple, List
-from rich.console import Console, ConsoleOptions, RenderResult, RenderableType
+from typing import List, Optional, Tuple
+
+from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.segment import Segment
-from rich.measure import Measurement
 
 
 @dataclass
 class CanvasConfig:
     """Configuration for document canvas layout."""
+
     max_width: Optional[int] = None
     min_width: int = 70
     cap_width: int = 124

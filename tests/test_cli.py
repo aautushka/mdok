@@ -1,7 +1,7 @@
-import pytest
-import tempfile
 import os
-from mdok.cli import parse_args, main
+import tempfile
+
+from mdok.cli import main, parse_args
 
 
 def test_parse_args_defaults():
@@ -14,7 +14,19 @@ def test_parse_args_defaults():
 
 
 def test_parse_args_overrides():
-    args = parse_args(["my_file.md", "-w", "80", "-m", "10", "--no-center", "-b", "rounded", "--no-pager"])
+    args = parse_args(
+        [
+            "my_file.md",
+            "-w",
+            "80",
+            "-m",
+            "10",
+            "--no-center",
+            "-b",
+            "rounded",
+            "--no-pager",
+        ]
+    )
     assert args.file == "my_file.md"
     assert args.width == 80
     assert args.margin == 10
@@ -52,7 +64,6 @@ def test_parse_args_pager_engine_flags():
     assert parse_args(["doc.md", "--pager", "less"]).pager == "less"
 
 
-
 def test_main_with_pager_cmd(capfd):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
         f.write("# Pager Title\n\nContent for pager.")
@@ -71,6 +82,7 @@ def test_main_with_pager_cmd(capfd):
 
 def test_main_with_docx_file(capsys):
     from tests.test_docx import create_in_memory_docx
+
     docx_bytes = create_in_memory_docx().getvalue()
     with tempfile.NamedTemporaryFile("wb", suffix=".docx", delete=False) as f:
         f.write(docx_bytes)
@@ -90,14 +102,18 @@ def test_main_with_docx_file(capsys):
 
 def test_main_with_docx_stdin(capsys, monkeypatch):
     import io
+
     from tests.test_docx import create_in_memory_docx
+
     docx_bytes = create_in_memory_docx().getvalue()
 
     class MockStdin:
         def __init__(self, data: bytes):
             self.buffer = io.BytesIO(data)
+
         def isatty(self):
             return False
+
         def read(self):
             return self.buffer.read().decode("utf-8", errors="replace")
 
@@ -114,8 +130,10 @@ def test_main_editor_pager_zero_leading_margin(monkeypatch):
     captured_output = []
 
     def fake_spawn_pager(engine, cmd, env, write_fn, term_width, theme=None):
-        from rich.console import Console
         import io
+
+        from rich.console import Console
+
         buf = io.StringIO()
         console = Console(file=buf, width=term_width, force_terminal=True)
         write_fn(console)
@@ -137,15 +155,23 @@ def test_main_editor_pager_zero_leading_margin(monkeypatch):
         # The editor cmd should have received left_margin=10 -> vertical resize 9
         assert any("vertical resize 9" in arg for arg in cmd)
         # The rendered text inside the buffer should start at column 1 (no 10 leading spaces)
-        lines = [line for line in rendered.splitlines() if "Clean Title" in line or "Some paragraph" in line]
+        lines = [
+            line
+            for line in rendered.splitlines()
+            if "Clean Title" in line or "Some paragraph" in line
+        ]
         assert lines, "Expected matching lines in rendered buffer"
         for line in lines:
             import re
+
             plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
-            assert not plain.startswith("          "), f"Line has leading whitespace: {plain!r}"
-            assert plain.startswith("#") or plain.startswith("Some") or plain.startswith("Clean")
+            assert not plain.startswith("          "), (
+                f"Line has leading whitespace: {plain!r}"
+            )
+            assert (
+                plain.startswith("#")
+                or plain.startswith("Some")
+                or plain.startswith("Clean")
+            )
     finally:
         os.remove(temp_path)
-
-
-

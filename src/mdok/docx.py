@@ -1,15 +1,13 @@
 import io
 import os
 import re
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union, BinaryIO
+from typing import Any, BinaryIO, Dict, List, Optional, Tuple, Union
 
 from rich import box
-from rich.box import Box
-from rich.cells import cell_len
-from rich.console import Console, ConsoleOptions, RenderResult, RenderableType, Group
+from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
 from rich.panel import Panel
 from rich.rule import Rule
 from rich.segment import Segment
@@ -17,8 +15,8 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
-from mdok.theme import BOOKTABS, BOX_STYLES, DEFAULT_THEME
 from mdok.renderer import calculate_smart_column_widths
+from mdok.theme import BOOKTABS, BOX_STYLES
 
 # XML Namespaces
 NS = {
@@ -32,24 +30,65 @@ NS = {
 }
 
 # Superscript & Subscript mapping tables
-SUPERSCRIPT_MAP = str.maketrans({
-    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
-    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
-    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
-    "n": "ⁿ", "i": "ⁱ",
-})
+SUPERSCRIPT_MAP = str.maketrans(
+    {
+        "0": "⁰",
+        "1": "¹",
+        "2": "²",
+        "3": "³",
+        "4": "⁴",
+        "5": "⁵",
+        "6": "⁶",
+        "7": "⁷",
+        "8": "⁸",
+        "9": "⁹",
+        "+": "⁺",
+        "-": "⁻",
+        "=": "⁼",
+        "(": "⁽",
+        ")": "⁾",
+        "n": "ⁿ",
+        "i": "ⁱ",
+    }
+)
 
-SUBSCRIPT_MAP = str.maketrans({
-    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
-    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
-    "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
-    "a": "ₐ", "e": "ₑ", "o": "ₒ", "x": "ₓ",
-})
+SUBSCRIPT_MAP = str.maketrans(
+    {
+        "0": "₀",
+        "1": "₁",
+        "2": "₂",
+        "3": "₃",
+        "4": "₄",
+        "5": "₅",
+        "6": "₆",
+        "7": "₇",
+        "8": "₈",
+        "9": "₉",
+        "+": "₊",
+        "-": "₋",
+        "=": "₌",
+        "(": "₍",
+        ")": "₎",
+        "a": "ₐ",
+        "e": "ₑ",
+        "o": "ₒ",
+        "x": "ₓ",
+    }
+)
 
 MONOSPACE_FONTS = {
-    "consolas", "courier", "courier new", "menlo", "monaco",
-    "liberation mono", "source code pro", "fira code", "jetbrains mono",
-    "dejavu sans mono", "lucida console", "monospace",
+    "consolas",
+    "courier",
+    "courier new",
+    "menlo",
+    "monaco",
+    "liberation mono",
+    "source code pro",
+    "fira code",
+    "jetbrains mono",
+    "dejavu sans mono",
+    "lucida console",
+    "monospace",
 }
 
 
@@ -121,12 +160,24 @@ class NumberingTracker:
                 except ValueError:
                     continue
                 num_fmt_elem = lvl.find("w:numFmt", NS)
-                num_fmt = num_fmt_elem.attrib.get(f"{{{NS['w']}}}val", "bullet") if num_fmt_elem is not None else "bullet"
+                num_fmt = (
+                    num_fmt_elem.attrib.get(f"{{{NS['w']}}}val", "bullet")
+                    if num_fmt_elem is not None
+                    else "bullet"
+                )
                 lvl_text_elem = lvl.find("w:lvlText", NS)
-                lvl_text = lvl_text_elem.attrib.get(f"{{{NS['w']}}}val", "%1.") if lvl_text_elem is not None else "%1."
+                lvl_text = (
+                    lvl_text_elem.attrib.get(f"{{{NS['w']}}}val", "%1.")
+                    if lvl_text_elem is not None
+                    else "%1."
+                )
                 start_elem = lvl.find("w:start", NS)
                 try:
-                    start_val = int(start_elem.attrib.get(f"{{{NS['w']}}}val", "1")) if start_elem is not None else 1
+                    start_val = (
+                        int(start_elem.attrib.get(f"{{{NS['w']}}}val", "1"))
+                        if start_elem is not None
+                        else 1
+                    )
                 except ValueError:
                     start_val = 1
                 lvl_map[ilvl] = (num_fmt, lvl_text, start_val)
@@ -271,7 +322,9 @@ class DocxDocument:
         # Default US Letter: 12240 x 15840 dxa (8.5 x 11 in)
         page_w_dxa = self.page_width_dxa or 12240
         left_m_dxa = self.left_margin_dxa if self.left_margin_dxa is not None else 1440
-        right_m_dxa = self.right_margin_dxa if self.right_margin_dxa is not None else 1440
+        right_m_dxa = (
+            self.right_margin_dxa if self.right_margin_dxa is not None else 1440
+        )
 
         printable_dxa = max(2880, page_w_dxa - left_m_dxa - right_m_dxa)
 
@@ -304,8 +357,7 @@ class DocxDocument:
                 min_for_cols = col_count * 14 + (col_count - 1) * 2
                 max_table_cols = max(max_table_cols, min_for_cols)
 
-        if max_table_cols > base_cols:
-            base_cols = max_table_cols
+        base_cols = max(base_cols, max_table_cols)
 
         # 4. Clamp to standard document boundaries
         min_allowed = 60
@@ -329,7 +381,9 @@ class DocxDocument:
         with zf:
             namelist = set(zf.namelist())
             if "word/document.xml" not in namelist:
-                raise ValueError("Not a valid Word (.docx) document: word/document.xml missing.")
+                raise ValueError(
+                    "Not a valid Word (.docx) document: word/document.xml missing."
+                )
 
             # Load document relationships (hyperlinks)
             if "word/_rels/document.xml.rels" in namelist:
@@ -345,7 +399,11 @@ class DocxDocument:
                     pass
 
             # Load numbering
-            num_xml = zf.read("word/numbering.xml") if "word/numbering.xml" in namelist else None
+            num_xml = (
+                zf.read("word/numbering.xml")
+                if "word/numbering.xml" in namelist
+                else None
+            )
             self.numbering = NumberingTracker(num_xml)
 
             # Load styles if present (to find default font size)
@@ -356,17 +414,27 @@ class DocxDocument:
                     if doc_defaults is not None:
                         sz_elem = doc_defaults.find(".//w:sz", NS)
                         if sz_elem is not None:
-                            val = sz_elem.attrib.get(f"{{{NS['w']}}}val") or sz_elem.attrib.get("w:val") or sz_elem.attrib.get("val")
+                            val = (
+                                sz_elem.attrib.get(f"{{{NS['w']}}}val")
+                                or sz_elem.attrib.get("w:val")
+                                or sz_elem.attrib.get("val")
+                            )
                             if val and val.isdigit():
                                 self.default_font_sz = int(val)
                     if self.default_font_sz is None:
                         # Try normal style
                         for style in styles_root.findall("w:style", NS):
-                            s_id = style.attrib.get(f"{{{NS['w']}}}styleId") or style.attrib.get("w:styleId")
+                            s_id = style.attrib.get(
+                                f"{{{NS['w']}}}styleId"
+                            ) or style.attrib.get("w:styleId")
                             if s_id in ("Normal", "default"):
                                 sz_elem = style.find(".//w:sz", NS)
                                 if sz_elem is not None:
-                                    val = sz_elem.attrib.get(f"{{{NS['w']}}}val") or sz_elem.attrib.get("w:val") or sz_elem.attrib.get("val")
+                                    val = (
+                                        sz_elem.attrib.get(f"{{{NS['w']}}}val")
+                                        or sz_elem.attrib.get("w:val")
+                                        or sz_elem.attrib.get("val")
+                                    )
                                     if val and val.isdigit():
                                         self.default_font_sz = int(val)
                                         break
@@ -379,7 +447,9 @@ class DocxDocument:
                     fn_root = ET.fromstring(zf.read("word/footnotes.xml"))
                     for fn in fn_root.findall("w:footnote", NS):
                         fn_id = fn.attrib.get(f"{{{NS['w']}}}id") or fn.attrib.get("id")
-                        fn_type = fn.attrib.get(f"{{{NS['w']}}}type") or fn.attrib.get("type")
+                        fn_type = fn.attrib.get(f"{{{NS['w']}}}type") or fn.attrib.get(
+                            "type"
+                        )
                         if fn_type in ("separator", "continuationSeparator"):
                             continue
                         texts = [t.text for t in fn.findall(".//w:t", NS) if t.text]
@@ -394,7 +464,9 @@ class DocxDocument:
                     en_root = ET.fromstring(zf.read("word/endnotes.xml"))
                     for en in en_root.findall("w:endnote", NS):
                         en_id = en.attrib.get(f"{{{NS['w']}}}id") or en.attrib.get("id")
-                        en_type = en.attrib.get(f"{{{NS['w']}}}type") or en.attrib.get("type")
+                        en_type = en.attrib.get(f"{{{NS['w']}}}type") or en.attrib.get(
+                            "type"
+                        )
                         if en_type in ("separator", "continuationSeparator"):
                             continue
                         texts = [t.text for t in en.findall(".//w:t", NS) if t.text]
@@ -415,20 +487,44 @@ class DocxDocument:
                 for sect in sect_elements:
                     pgSz = sect.find("w:pgSz", NS)
                     if pgSz is not None:
-                        w_val = pgSz.attrib.get(f"{{{NS['w']}}}w") or pgSz.attrib.get("w:w") or pgSz.attrib.get("w")
-                        h_val = pgSz.attrib.get(f"{{{NS['w']}}}h") or pgSz.attrib.get("w:h") or pgSz.attrib.get("h")
-                        orient = pgSz.attrib.get(f"{{{NS['w']}}}orient") or pgSz.attrib.get("w:orient") or pgSz.attrib.get("orient")
+                        w_val = (
+                            pgSz.attrib.get(f"{{{NS['w']}}}w")
+                            or pgSz.attrib.get("w:w")
+                            or pgSz.attrib.get("w")
+                        )
+                        h_val = (
+                            pgSz.attrib.get(f"{{{NS['w']}}}h")
+                            or pgSz.attrib.get("w:h")
+                            or pgSz.attrib.get("h")
+                        )
+                        orient = (
+                            pgSz.attrib.get(f"{{{NS['w']}}}orient")
+                            or pgSz.attrib.get("w:orient")
+                            or pgSz.attrib.get("orient")
+                        )
                         if w_val and w_val.isdigit():
                             self.page_width_dxa = int(w_val)
                         if h_val and h_val.isdigit():
                             self.page_height_dxa = int(h_val)
-                        if orient == "landscape" or (self.page_width_dxa and self.page_height_dxa and self.page_width_dxa > self.page_height_dxa):
+                        if orient == "landscape" or (
+                            self.page_width_dxa
+                            and self.page_height_dxa
+                            and self.page_width_dxa > self.page_height_dxa
+                        ):
                             self.is_landscape = True
 
                     pgMar = sect.find("w:pgMar", NS)
                     if pgMar is not None:
-                        l_val = pgMar.attrib.get(f"{{{NS['w']}}}left") or pgMar.attrib.get("w:left") or pgMar.attrib.get("left")
-                        r_val = pgMar.attrib.get(f"{{{NS['w']}}}right") or pgMar.attrib.get("w:right") or pgMar.attrib.get("right")
+                        l_val = (
+                            pgMar.attrib.get(f"{{{NS['w']}}}left")
+                            or pgMar.attrib.get("w:left")
+                            or pgMar.attrib.get("left")
+                        )
+                        r_val = (
+                            pgMar.attrib.get(f"{{{NS['w']}}}right")
+                            or pgMar.attrib.get("w:right")
+                            or pgMar.attrib.get("right")
+                        )
                         if l_val and l_val.isdigit():
                             self.left_margin_dxa = int(l_val)
                         if r_val and r_val.isdigit():
@@ -440,15 +536,23 @@ class DocxDocument:
                     grid_widths = []
                     if grid is not None:
                         for col in grid.findall("w:gridCol", NS):
-                            w_str = col.attrib.get(f"{{{NS['w']}}}w") or col.attrib.get("w:w") or col.attrib.get("w")
+                            w_str = (
+                                col.attrib.get(f"{{{NS['w']}}}w")
+                                or col.attrib.get("w:w")
+                                or col.attrib.get("w")
+                            )
                             if w_str and w_str.isdigit():
                                 grid_widths.append(int(w_str))
-                    row_counts = [len(r.findall("w:tc", NS)) for r in tbl.findall("w:tr", NS)]
+                    row_counts = [
+                        len(r.findall("w:tc", NS)) for r in tbl.findall("w:tr", NS)
+                    ]
                     max_cols = max(row_counts) if row_counts else len(grid_widths)
-                    self.table_specs.append({
-                        "grid_widths": grid_widths,
-                        "col_count": max(max_cols, len(grid_widths)),
-                    })
+                    self.table_specs.append(
+                        {
+                            "grid_widths": grid_widths,
+                            "col_count": max(max_cols, len(grid_widths)),
+                        }
+                    )
 
     def _extract_runs_text(self, parent_elem: ET.Element) -> Text:
         """Parse text runs inside a paragraph or hyperlink, applying styles."""
@@ -458,7 +562,11 @@ class DocxDocument:
             tag = _local_tag(child)
 
             if tag == "hyperlink":
-                r_id = child.attrib.get(f"{{{NS['r']}}}id") or child.attrib.get("r:id") or child.attrib.get("id")
+                r_id = (
+                    child.attrib.get(f"{{{NS['r']}}}id")
+                    or child.attrib.get("r:id")
+                    or child.attrib.get("id")
+                )
                 url = self.rel_map.get(r_id, "") if r_id else ""
                 link_text = self._extract_runs_text(child)
                 if self.hyperlinks and url:
@@ -490,9 +598,14 @@ class DocxDocument:
                     checked_elem = chk.find("w14:checked", NS)
                     is_checked = False
                     if checked_elem is not None:
-                        c_val = checked_elem.attrib.get(f"{{{NS['w14']}}}val") or checked_elem.attrib.get("val")
+                        c_val = checked_elem.attrib.get(
+                            f"{{{NS['w14']}}}val"
+                        ) or checked_elem.attrib.get("val")
                         is_checked = _is_truthy(c_val)
-                    res.append("☑ " if is_checked else "☐ ", style="bold cyan" if is_checked else "dim white")
+                    res.append(
+                        "☑ " if is_checked else "☐ ",
+                        style="bold cyan" if is_checked else "dim white",
+                    )
 
                 sdt_content = child.find("w:sdtContent", NS)
                 if sdt_content is not None:
@@ -526,12 +639,16 @@ class DocxDocument:
         if rPr is not None:
             # Bold
             b_elem = rPr.find("w:b", NS)
-            if b_elem is not None and _is_truthy(b_elem.attrib.get(f"{{{NS['w']}}}val")):
+            if b_elem is not None and _is_truthy(
+                b_elem.attrib.get(f"{{{NS['w']}}}val")
+            ):
                 bold = True
 
             # Italic
             i_elem = rPr.find("w:i", NS)
-            if i_elem is not None and _is_truthy(i_elem.attrib.get(f"{{{NS['w']}}}val")):
+            if i_elem is not None and _is_truthy(
+                i_elem.attrib.get(f"{{{NS['w']}}}val")
+            ):
                 italic = True
 
             # Underline
@@ -545,7 +662,9 @@ class DocxDocument:
             s_elem = rPr.find("w:strike", NS)
             if s_elem is None:
                 s_elem = rPr.find("w:dstrike", NS)
-            if s_elem is not None and _is_truthy(s_elem.attrib.get(f"{{{NS['w']}}}val")):
+            if s_elem is not None and _is_truthy(
+                s_elem.attrib.get(f"{{{NS['w']}}}val")
+            ):
                 strike = True
 
             # Color
@@ -559,7 +678,16 @@ class DocxDocument:
             if hi_elem is not None:
                 h_val = hi_elem.attrib.get(f"{{{NS['w']}}}val", "").strip().lower()
                 if h_val and h_val != "none":
-                    if h_val in ("yellow", "green", "cyan", "magenta", "blue", "red", "darkBlue", "darkCyan"):
+                    if h_val in (
+                        "yellow",
+                        "green",
+                        "cyan",
+                        "magenta",
+                        "blue",
+                        "red",
+                        "darkBlue",
+                        "darkCyan",
+                    ):
                         bgcolor = "grey23" if h_val == "yellow" else "grey15"
                     else:
                         bgcolor = "grey23"
@@ -568,7 +696,9 @@ class DocxDocument:
             font_elem = rPr.find("w:rFonts", NS)
             if font_elem is not None:
                 for k in ("ascii", "hAnsi", "cs"):
-                    f_name = font_elem.attrib.get(f"{{{NS['w']}}}{k}", "").strip().lower()
+                    f_name = (
+                        font_elem.attrib.get(f"{{{NS['w']}}}{k}", "").strip().lower()
+                    )
                     if f_name in MONOSPACE_FONTS:
                         is_code = True
                         break
@@ -576,7 +706,9 @@ class DocxDocument:
             # Superscript / Subscript
             vert_elem = rPr.find("w:vertAlign", NS)
             if vert_elem is not None:
-                vert_align = vert_elem.attrib.get(f"{{{NS['w']}}}val", "").strip().lower()
+                vert_align = (
+                    vert_elem.attrib.get(f"{{{NS['w']}}}val", "").strip().lower()
+                )
 
         # Collect text parts
         parts = []
@@ -590,10 +722,24 @@ class DocxDocument:
                     txt = txt.translate(SUBSCRIPT_MAP)
                 parts.append(txt)
             elif c_tag == "sym":
-                font = child.attrib.get(f"{{{NS['w']}}}font") or child.attrib.get("font") or ""
-                char = child.attrib.get(f"{{{NS['w']}}}char") or child.attrib.get("char") or ""
+                font = (
+                    child.attrib.get(f"{{{NS['w']}}}font")
+                    or child.attrib.get("font")
+                    or ""
+                )
+                char = (
+                    child.attrib.get(f"{{{NS['w']}}}char")
+                    or child.attrib.get("char")
+                    or ""
+                )
                 if "wingdings" in font.lower():
-                    sym_map = {"F0FE": "☑", "F0A8": "☒", "F0A7": "☐", "F0E0": "✉", "F071": "✓"}
+                    sym_map = {
+                        "F0FE": "☑",
+                        "F0A8": "☒",
+                        "F0A7": "☐",
+                        "F0E0": "✉",
+                        "F071": "✓",
+                    }
                     parts.append(sym_map.get(char.upper(), "•"))
                 else:
                     try:
@@ -636,7 +782,9 @@ class DocxDocument:
 
         return text, style
 
-    def _parse_paragraph(self, p_elem: ET.Element) -> Tuple[Optional[RenderableType], bool]:
+    def _parse_paragraph(
+        self, p_elem: ET.Element
+    ) -> Tuple[Optional[RenderableType], bool]:
         """
         Parses a <w:p> element.
         Returns (renderable, is_blank).
@@ -657,7 +805,12 @@ class DocxDocument:
             jc_elem = pPr.find("w:jc", NS)
             if jc_elem is not None:
                 jc_val = jc_elem.attrib.get(f"{{{NS['w']}}}val", "").lower()
-                jc_map = {"center": "center", "right": "right", "both": "left", "distribute": "left"}
+                jc_map = {
+                    "center": "center",
+                    "right": "right",
+                    "both": "left",
+                    "distribute": "left",
+                }
                 justify = jc_map.get(jc_val, "left")
 
             # Numbering / Bullets
@@ -706,13 +859,18 @@ class DocxDocument:
             p_text.justify = justify if justify != "left" else None
             return Group(Text(""), p_text), False
 
-        elif any(f"heading {i}" in style_name or style_name == f"heading{i}" for i in range(4, 7)):
+        elif any(
+            f"heading {i}" in style_name or style_name == f"heading{i}"
+            for i in range(4, 7)
+        ):
             p_text.stylize("bold dim white")
             p_text.justify = justify if justify != "left" else None
             return p_text, False
 
         # Blockquote detection
-        if "quote" in style_name or (pPr is not None and pPr.find("w:pBdr/w:left", NS) is not None):
+        if "quote" in style_name or (
+            pPr is not None and pPr.find("w:pBdr/w:left", NS) is not None
+        ):
             quote_text = p_text
             quote_text.stylize("dim italic white")
             panel = Panel(
@@ -728,13 +886,25 @@ class DocxDocument:
             ilvl_elem = num_pr.find("w:ilvl", NS)
             numid_elem = num_pr.find("w:numId", NS)
             try:
-                ilvl = int(ilvl_elem.attrib.get(f"{{{NS['w']}}}val", "0")) if ilvl_elem is not None else 0
+                ilvl = (
+                    int(ilvl_elem.attrib.get(f"{{{NS['w']}}}val", "0"))
+                    if ilvl_elem is not None
+                    else 0
+                )
             except ValueError:
                 ilvl = 0
-            num_id = numid_elem.attrib.get(f"{{{NS['w']}}}val", "1") if numid_elem is not None else "1"
+            num_id = (
+                numid_elem.attrib.get(f"{{{NS['w']}}}val", "1")
+                if numid_elem is not None
+                else "1"
+            )
 
             prefix, item_type = self.numbering.get_prefix(num_id, ilvl)
-            item_style = "markdown.item.bullet" if item_type == "bullet" else "markdown.item.number"
+            item_style = (
+                "markdown.item.bullet"
+                if item_type == "bullet"
+                else "markdown.item.number"
+            )
             item_text = Text(prefix, style=item_style) + p_text
             return item_text, False
 
@@ -754,10 +924,18 @@ class DocxDocument:
                 left = tblBorders.find("w:left", NS)
                 right = tblBorders.find("w:right", NS)
 
-                h_none = inside_h is not None and not _is_truthy(inside_h.attrib.get(f"{{{NS['w']}}}val"))
-                v_none = inside_v is not None and not _is_truthy(inside_v.attrib.get(f"{{{NS['w']}}}val"))
-                l_none = left is not None and not _is_truthy(left.attrib.get(f"{{{NS['w']}}}val"))
-                r_none = right is not None and not _is_truthy(right.attrib.get(f"{{{NS['w']}}}val"))
+                h_none = inside_h is not None and not _is_truthy(
+                    inside_h.attrib.get(f"{{{NS['w']}}}val")
+                )
+                v_none = inside_v is not None and not _is_truthy(
+                    inside_v.attrib.get(f"{{{NS['w']}}}val")
+                )
+                l_none = left is not None and not _is_truthy(
+                    left.attrib.get(f"{{{NS['w']}}}val")
+                )
+                r_none = right is not None and not _is_truthy(
+                    right.attrib.get(f"{{{NS['w']}}}val")
+                )
 
                 if h_none and v_none and l_none and r_none:
                     return True
@@ -820,12 +998,13 @@ class DocxDocument:
                     gspan_elem = tcPr.find("w:gridSpan", NS)
                     if gspan_elem is not None:
                         try:
-                            gspan = max(1, int(gspan_elem.attrib.get(f"{{{NS['w']}}}val", "1")))
+                            gspan = max(
+                                1, int(gspan_elem.attrib.get(f"{{{NS['w']}}}val", "1"))
+                            )
                         except ValueError:
                             gspan = 1
                 r_cols += gspan
-            if r_cols > max_cols:
-                max_cols = r_cols
+            max_cols = max(max_cols, r_cols)
 
         col_count = max(len(grid_col_widths), max_cols)
         if col_count == 0:
@@ -872,7 +1051,9 @@ class DocxDocument:
                     gspan_elem = tcPr.find("w:gridSpan", NS)
                     if gspan_elem is not None:
                         try:
-                            gspan = max(1, int(gspan_elem.attrib.get(f"{{{NS['w']}}}val", "1")))
+                            gspan = max(
+                                1, int(gspan_elem.attrib.get(f"{{{NS['w']}}}val", "1"))
+                            )
                         except ValueError:
                             gspan = 1
                     cell_bg = _parse_shading(tcPr.find("w:shd", NS))
@@ -950,7 +1131,9 @@ class DocxDocument:
             total_dxa = sum(grid_col_widths)
             # Reserve cell padding
             usable_w = max(self.doc_width - (col_count * 2 + 1), col_count * 4)
-            prop_widths = [max(4, int(usable_w * (w / total_dxa))) for w in grid_col_widths]
+            prop_widths = [
+                max(4, int(usable_w * (w / total_dxa))) for w in grid_col_widths
+            ]
             # Ensure sum doesn't drastically exceed doc_width
             if sum(prop_widths) <= self.doc_width:
                 col_widths = prop_widths
@@ -964,7 +1147,11 @@ class DocxDocument:
 
         for c_idx in range(col_count):
             w = col_widths[c_idx] if c_idx < len(col_widths) else None
-            h_text = table_data[0][c_idx] if table_data and c_idx < len(table_data[0]) else Text("")
+            h_text = (
+                table_data[0][c_idx]
+                if table_data and c_idx < len(table_data[0])
+                else Text("")
+            )
             tbl.add_column(header=h_text, width=w)
 
         # Add data rows (from row 1 onwards)
@@ -1024,8 +1211,13 @@ class DocxDocument:
         # Render footnotes if present
         if self.footnotes:
             yield Segment.line()
-            yield from console.render(Rule(title="Footnotes", style="dim cyan"), options)
-            for fn_id, fn_text in sorted(self.footnotes.items(), key=lambda x: int(x[0]) if x[0].isdigit() else str(x[0])):
+            yield from console.render(
+                Rule(title="Footnotes", style="dim cyan"), options
+            )
+            for fn_id, fn_text in sorted(
+                self.footnotes.items(),
+                key=lambda x: int(x[0]) if x[0].isdigit() else str(x[0]),
+            ):
                 t = Text()
                 t.append(f"[{fn_id}] ", style="cyan")
                 t.append(fn_text, style="dim white")
@@ -1035,7 +1227,10 @@ class DocxDocument:
         if self.endnotes:
             yield Segment.line()
             yield from console.render(Rule(title="Endnotes", style="dim cyan"), options)
-            for en_id, en_text in sorted(self.endnotes.items(), key=lambda x: int(x[0]) if x[0].isdigit() else str(x[0])):
+            for en_id, en_text in sorted(
+                self.endnotes.items(),
+                key=lambda x: int(x[0]) if x[0].isdigit() else str(x[0]),
+            ):
                 t = Text()
                 t.append(f"[{en_id}] ", style="cyan")
                 t.append(en_text, style="dim white")

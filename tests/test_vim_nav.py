@@ -6,8 +6,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
 import pytest
-from mdok.pager import build_editor_cmd
 
 
 @pytest.mark.skipif(not shutil.which("vim"), reason="vim not installed")
@@ -164,8 +164,6 @@ def test_nvim_terminal_buffer_switching():
 def test_vim_link_manifest():
     """Verify that links are properly classified and manifest is built for overview.md."""
     import subprocess
-    import json
-    from mdok.editor import build_link_manifest
 
     doc_path = os.path.abspath("examples/docs/overview.md")
     with tempfile.NamedTemporaryFile("w", suffix=".ansi", delete=False) as f:
@@ -205,6 +203,7 @@ def test_vim_e2e_gf_navigation():
     companion_path = f"{ansi_path}.vim"
 
     import subprocess
+
     res = subprocess.run(
         [sys.executable, "-m", "mdok.cli", "--render-ansi", ansi_path, doc_path],
         capture_output=True,
@@ -288,6 +287,7 @@ def test_nvim_e2e_gf_navigation():
     companion_path = f"{ansi_path}.vim"
 
     import subprocess
+
     res = subprocess.run(
         [sys.executable, "-m", "mdok.cli", "--render-ansi", ansi_path, doc_path],
         capture_output=True,
@@ -567,13 +567,16 @@ def test_smart_quit_and_jump_to_end(engine):
         path1 = f1.name
 
     with tempfile.NamedTemporaryFile("w", suffix="2.ansi", delete=False) as f2:
-        f2.write("CHILD DOC Line 1\nCHILD DOC Line 2\nCHILD DOC Line 3\nCHILD DOC Line 4\n")
+        f2.write(
+            "CHILD DOC Line 1\nCHILD DOC Line 2\nCHILD DOC Line 3\nCHILD DOC Line 4\n"
+        )
         path2 = f2.name
 
     dump_path = path1 + ".dump"
     script_file = path1 + ".vim"
 
     from mdok.editor import generate_vim_script
+
     base_script = generate_vim_script(
         ansi_path=path1,
         source_file=None,
@@ -671,9 +674,11 @@ autocmd VimEnter * call timer_start(50, {{-> TestFlow()}})
 
         try:
             raw_out = b"".join(output_chunks).decode("utf-8", errors="replace")
-            assert os.path.exists(dump_path), f"{engine} test harness did not write dump file. Vim output:\n{raw_out}"
+            assert os.path.exists(dump_path), (
+                f"{engine} test harness did not write dump file. Vim output:\n{raw_out}"
+            )
             with open(dump_path) as df:
-                lines = [l.rstrip("\n") for l in df.readlines()]
+                lines = [l.rstrip("\n") for l in df]
             assert lines[0] == "4", f"Expected jump to line 4, got {lines[0]}"
             assert "CHILD DOC Line 4" in lines[1]
             assert lines[2] == "1", "Did not restore root buffer"
@@ -692,6 +697,7 @@ def test_source_editing_workflow(engine):
         pytest.skip(f"{engine} not installed")
 
     import subprocess
+
     tmpdir = tempfile.mkdtemp(prefix="mdok_edit_test_")
     src_md = os.path.join(tmpdir, "doc.md")
     ansi_path = os.path.join(tmpdir, "doc.ansi")
@@ -710,12 +716,21 @@ def test_source_editing_workflow(engine):
         f.write(md_content)
 
     # Initial render
-    res = subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "--no-center", "-w", "80"
-    ], capture_output=True, text=True)
+    res = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "--no-center",
+            "-w",
+            "80",
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert res.returncode == 0, f"Render failed: {res.stderr}"
     assert os.path.exists(ansi_path)
     assert os.path.exists(ansi_path + ".vim")
@@ -828,9 +843,11 @@ qa!
 
         try:
             raw_out = b"".join(output_chunks).decode("utf-8", errors="replace")
-            assert os.path.exists(dump_path), f"{engine} edit workflow did not write dump file. Output:\n{raw_out}"
+            assert os.path.exists(dump_path), (
+                f"{engine} edit workflow did not write dump file. Output:\n{raw_out}"
+            )
             with open(dump_path) as df:
-                lines = [l.rstrip("\n") for l in df.readlines()]
+                lines = [l.rstrip("\n") for l in df]
             print(f"{engine} DUMP OUTPUT:", lines)
             dump_dict = {}
             for l in lines:
@@ -838,11 +855,21 @@ qa!
                     k, v = l.split(": ", 1)
                     dump_dict[k] = v
             assert dump_dict.get("rendered_match") == "1", "Rendered match failed"
-            assert dump_dict.get("tab_after_e") == "2", "Did not open in new tab (tab 2)"
-            assert dump_dict.get("is_src_file") == "1", "Did not open the markdown source file"
-            assert dump_dict.get("edit_ln_match") == "1", "Did not jump to matching line in markdown"
-            assert dump_dict.get("final_tab") == "1", "Did not return to tab 1 after closing"
-            assert dump_dict.get("has_updated_in_ansi") == "1", "Rendered view was not reloaded with updated text"
+            assert dump_dict.get("tab_after_e") == "2", (
+                "Did not open in new tab (tab 2)"
+            )
+            assert dump_dict.get("is_src_file") == "1", (
+                "Did not open the markdown source file"
+            )
+            assert dump_dict.get("edit_ln_match") == "1", (
+                "Did not jump to matching line in markdown"
+            )
+            assert dump_dict.get("final_tab") == "1", (
+                "Did not return to tab 1 after closing"
+            )
+            assert dump_dict.get("has_updated_in_ansi") == "1", (
+                "Rendered view was not reloaded with updated text"
+            )
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -860,12 +887,21 @@ def test_nvim_edit_source_with_failing_tabenter_autocmd():
     with open(src_md, "w") as f:
         f.write(md_content)
 
-    res = subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "--no-center", "-w", "80"
-    ], capture_output=True, text=True)
+    res = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "--no-center",
+            "-w",
+            "80",
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert res.returncode == 0
 
     test_harness = f"""
@@ -929,7 +965,7 @@ qa!
         try:
             assert os.path.exists(dump_path), "Neovim did not write dump file"
             with open(dump_path) as df:
-                lines = [l.rstrip("\n") for l in df.readlines()]
+                lines = [l.rstrip("\n") for l in df]
             dump_dict = dict(l.split(": ", 1) for l in lines if ": " in l)
             assert dump_dict.get("tab_after_e") == "2", "Did not switch to tab 2"
             assert dump_dict.get("is_src_file") == "1", "Did not open markdown source"
@@ -949,12 +985,20 @@ def test_nvim_cursor_downward_clamping():
     with open(src_md, "w") as f:
         f.write("# Title\n\nLine 1\nLine 2\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "-w", "40", "--no-center"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "-w",
+            "40",
+            "--no-center",
+        ],
+        check=True,
+    )
 
     test_harness = f"""
 set nocompatible
@@ -1000,11 +1044,13 @@ qa!
         sf.write(test_harness)
 
     nvim_bin = shutil.which("nvim")
-    subprocess.run([nvim_bin, "--clean", "-u", "NORC", "-S", script_file], check=True, timeout=10)
+    subprocess.run(
+        [nvim_bin, "--clean", "-u", "NORC", "-S", script_file], check=True, timeout=10
+    )
     try:
         assert os.path.exists(dump_path), "dump file not written"
         with open(dump_path) as df:
-            lines = [l.rstrip("\n") for l in df.readlines()]
+            lines = [l.rstrip("\n") for l in df]
         log_dict = dict(l.split(": ", 1) for l in lines)
         assert log_dict.get("initial") == "1"
         assert log_dict.get("after_10_j") == "3"
@@ -1029,12 +1075,20 @@ def test_nvim_i_edit_mapping_and_e_word_motion():
     with open(src_md, "w") as f:
         f.write("The quick brown fox jumps\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "-w", "40", "--no-center"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "-w",
+            "40",
+            "--no-center",
+        ],
+        check=True,
+    )
 
     test_harness = f"""
 set nocompatible
@@ -1072,18 +1126,24 @@ qa!
         sf.write(test_harness)
 
     nvim_bin = shutil.which("nvim")
-    subprocess.run([nvim_bin, "--clean", "-u", "NORC", "-S", script_file], check=True, timeout=10)
+    subprocess.run(
+        [nvim_bin, "--clean", "-u", "NORC", "-S", script_file], check=True, timeout=10
+    )
     try:
         assert os.path.exists(dump_path), "dump file not written"
         with open(dump_path) as df:
-            lines = [l.rstrip("\n") for l in df.readlines()]
+            lines = [l.rstrip("\n") for l in df]
         log_dict = dict(l.split(": ", 1) for l in lines)
         assert "MdokEditSource" in log_dict.get("map_i", "")
         assert "MdokEditSource" in log_dict.get("map_I", "")
         assert log_dict.get("map_e") == ""
         assert log_dict.get("map_E") == ""
-        assert int(log_dict.get("col_after_first_e", 0)) > int(log_dict.get("col_start", 0))
-        assert int(log_dict.get("col_after_second_e", 0)) > int(log_dict.get("col_after_first_e", 0))
+        assert int(log_dict.get("col_after_first_e", 0)) > int(
+            log_dict.get("col_start", 0)
+        )
+        assert int(log_dict.get("col_after_second_e", 0)) > int(
+            log_dict.get("col_after_first_e", 0)
+        )
         assert log_dict.get("tab_after_e") == "1"
         assert log_dict.get("tab_after_i") == "2"
         assert log_dict.get("is_src_md") == "1"

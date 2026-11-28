@@ -4,14 +4,17 @@ import shlex
 import shutil
 import subprocess
 import tempfile
-from typing import Optional, List, Tuple, Callable, Dict
+from typing import Callable, Dict, List, Optional, Tuple
+
 from rich.console import Console
 
 
 def has_vim_terminal(vim_bin: str) -> bool:
     """Check if vim binary supports +terminal."""
     try:
-        res = subprocess.run([vim_bin, "--version"], capture_output=True, text=True, timeout=2)
+        res = subprocess.run(
+            [vim_bin, "--version"], capture_output=True, text=True, timeout=2
+        )
         return "+terminal" in res.stdout
     except Exception:
         return False
@@ -77,63 +80,84 @@ def build_editor_cmd(
         ]
         if left_margin > 1:
             margin_width = left_margin - 1
-            setup_cmds.extend([
-                "silent! set fillchars+=vert:\\ ",
-                "leftabove vnew",
-                f"vertical resize {margin_width}",
-                "setlocal buftype=nofile nobuflisted nomodifiable nonumber norelativenumber signcolumn=no foldcolumn=0 winfixwidth",
-                "let b:mdok_margin = 1",
-                "let w:mdok_margin = 1",
-                f"let g:mdok_margin_width = {margin_width}",
-                "silent! noautocmd file mdok://margin",
-                "execute 'nnoremap <buffer> <silent> q :qa!<CR>'",
-                "execute 'nnoremap <buffer> <silent> <LeftMouse> <Cmd>wincmd l<CR>'",
-                "execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
-                "execute 'nnoremap <buffer> <silent> I <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
-                "execute 'nnoremap <buffer> <silent> <C-w>h <Nop>'",
-                "execute 'nnoremap <buffer> <silent> <C-w><Left> <Nop>'",
-                "execute 'nnoremap <buffer> <silent> <C-w>w <Nop>'",
-                "execute 'nnoremap <buffer> <silent> <C-w>W <Nop>'",
-                "wincmd l",
-            ])
+            setup_cmds.extend(
+                [
+                    "silent! set fillchars+=vert:\\ ",
+                    "leftabove vnew",
+                    f"vertical resize {margin_width}",
+                    "setlocal buftype=nofile nobuflisted nomodifiable nonumber norelativenumber signcolumn=no foldcolumn=0 winfixwidth",
+                    "let b:mdok_margin = 1",
+                    "let w:mdok_margin = 1",
+                    f"let g:mdok_margin_width = {margin_width}",
+                    "silent! noautocmd file mdok://margin",
+                    "execute 'nnoremap <buffer> <silent> q :qa!<CR>'",
+                    "execute 'nnoremap <buffer> <silent> <LeftMouse> <Cmd>wincmd l<CR>'",
+                    "execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
+                    "execute 'nnoremap <buffer> <silent> I <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w>h <Nop>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w><Left> <Nop>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w>w <Nop>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w>W <Nop>'",
+                    "wincmd l",
+                ]
+            )
 
-        setup_cmds.extend([
-            "nnoremap <buffer> <silent> q :call MdokSmartQuit()<CR>",
-            "nnoremap <buffer> <silent> Q :qa!<CR>",
-            "nnoremap <buffer> <silent> G :call MdokJumpToEnd()<CR>",
-            "nnoremap <buffer> <silent> b :call MdokGoBack()<CR>",
-            "nnoremap <buffer> <silent> B :call MdokGoBack()<CR>",
-            "nnoremap <buffer> <silent> u :call MdokGoBack()<CR>",
-            "nnoremap <buffer> <silent> <BS> :call MdokGoBack()<CR>",
-            "nnoremap <buffer> <silent> <C-o> :call MdokGoBack()<CR>",
-            "nnoremap <buffer> <silent> <C-t> :call MdokGoBack()<CR>",
-            "nnoremap <buffer> <silent> <Space> <C-f>",
-            "nnoremap <buffer> <silent> n nzz",
-            "nnoremap <buffer> <silent> N Nzz",
-            "nnoremap <buffer> <silent> <C-d> <C-d>zz",
-            "nnoremap <buffer> <silent> <C-u> <C-u>zz",
-            "tnoremap <buffer> <silent> <Esc> <C-\\><C-n>",
-            f"nnoremap <buffer> <silent> L :!less -R -i -j.5 -g -J --use-color -DSkY {abs_temp}<CR>",
-        ])
-        setup_cmds.extend([
-            "nnoremap <buffer> <silent> i :call MdokEditSource()<CR>",
-            "nnoremap <buffer> <silent> I :call MdokEditSource()<CR>",
-        ])
+        setup_cmds.extend(
+            [
+                "nnoremap <buffer> <silent> q :call MdokSmartQuit()<CR>",
+                "nnoremap <buffer> <silent> Q :qa!<CR>",
+                "nnoremap <buffer> <silent> G :call MdokJumpToEnd()<CR>",
+                "nnoremap <buffer> <silent> b :call MdokGoBack()<CR>",
+                "nnoremap <buffer> <silent> B :call MdokGoBack()<CR>",
+                "nnoremap <buffer> <silent> u :call MdokGoBack()<CR>",
+                "nnoremap <buffer> <silent> <BS> :call MdokGoBack()<CR>",
+                "nnoremap <buffer> <silent> <C-o> :call MdokGoBack()<CR>",
+                "nnoremap <buffer> <silent> <C-t> :call MdokGoBack()<CR>",
+                "nnoremap <buffer> <silent> <Space> <C-f>",
+                "nnoremap <buffer> <silent> n nzz",
+                "nnoremap <buffer> <silent> N Nzz",
+                "nnoremap <buffer> <silent> <C-d> <C-d>zz",
+                "nnoremap <buffer> <silent> <C-u> <C-u>zz",
+                "tnoremap <buffer> <silent> <Esc> <C-\\><C-n>",
+                f"nnoremap <buffer> <silent> L :!less -R -i -j.5 -g -J --use-color -DSkY {abs_temp}<CR>",
+            ]
+        )
+        setup_cmds.extend(
+            [
+                "nnoremap <buffer> <silent> i :call MdokEditSource()<CR>",
+                "nnoremap <buffer> <silent> I :call MdokEditSource()<CR>",
+            ]
+        )
 
-        nav_action = f"\\<C-\\>\\<C-n>gg/{search_query}\\<CR>" if search_query else "\\<C-\\>\\<C-n>gg"
+        nav_action = (
+            f"\\<C-\\>\\<C-n>gg/{search_query}\\<CR>"
+            if search_query
+            else "\\<C-\\>\\<C-n>gg"
+        )
 
         cmd = [
             bin_path,
-            "-c", " | ".join(setup_cmds),
-            "-c", f"autocmd TermOpen * setlocal nonumber norelativenumber signcolumn=no foldcolumn=0 colorcolumn= nobuflisted bufhidden=wipe | let b:mdok_viewer = 1 | let w:mdok_viewer = 1 | if filereadable('{abs_temp}.vim') | execute 'source ' . fnameescape('{abs_temp}.vim') | endif",
-            "-c", f"autocmd TermClose * call feedkeys(\"{nav_action}\", \"n\") | if filereadable('{abs_temp}.vim') | execute 'source ' . fnameescape('{abs_temp}.vim') | endif",
-            "-c", f"terminal cat {abs_temp}",
+            "-c",
+            " | ".join(setup_cmds),
+            "-c",
+            f"autocmd TermOpen * setlocal nonumber norelativenumber signcolumn=no foldcolumn=0 colorcolumn= nobuflisted bufhidden=wipe | let b:mdok_viewer = 1 | let w:mdok_viewer = 1 | if filereadable('{abs_temp}.vim') | execute 'source ' . fnameescape('{abs_temp}.vim') | endif",
+            "-c",
+            f"autocmd TermClose * call feedkeys(\"{nav_action}\", \"n\") | if filereadable('{abs_temp}.vim') | execute 'source ' . fnameescape('{abs_temp}.vim') | endif",
+            "-c",
+            f"terminal cat {abs_temp}",
         ]
         if left_margin > 1:
-            cmd.extend(["-c", "autocmd WinClosed * if tabpagenr('$') == 1 && winnr('$') <= 1 && (getwinvar(1, 'mdok_margin', 0) || getbufvar(winbufnr(1), 'mdok_margin', 0)) | qa! | endif"])
+            cmd.extend(
+                [
+                    "-c",
+                    "autocmd WinClosed * if tabpagenr('$') == 1 && winnr('$') <= 1 && (getwinvar(1, 'mdok_margin', 0) || getbufvar(winbufnr(1), 'mdok_margin', 0)) | qa! | endif",
+                ]
+            )
     else:
         # Standard Vim with +terminal
-        nav_action = f"\\<C-W>Ngg/{search_query}\\<CR>" if search_query else "\\<C-W>Ngg"
+        nav_action = (
+            f"\\<C-W>Ngg/{search_query}\\<CR>" if search_query else "\\<C-W>Ngg"
+        )
         init_cmds = [
             "silent! set termguicolors clipboard^=unnamed,unnamedplus mouse=a laststatus=0 noruler noshowcmd nonumber norelativenumber showtabline=1 noswapfile nowrap lazyredraw ignorecase smartcase incsearch hlsearch",
             "silent! set fillchars=vert:\u00a0,eob:\\ ",
@@ -142,66 +166,81 @@ def build_editor_cmd(
         ]
         if left_margin > 1:
             margin_width = left_margin - 1
-            init_cmds.extend([
-                "leftabove vnew",
-                f"vertical resize {margin_width}",
-                "setlocal buftype=nofile nobuflisted nomodifiable nonumber norelativenumber signcolumn=no foldcolumn=0 colorcolumn= winfixwidth",
-                "let b:mdok_margin = 1",
-                "let w:mdok_margin = 1",
-                f"let g:mdok_margin_width = {margin_width}",
-                "silent! noautocmd file mdok://margin",
+            init_cmds.extend(
+                [
+                    "leftabove vnew",
+                    f"vertical resize {margin_width}",
+                    "setlocal buftype=nofile nobuflisted nomodifiable nonumber norelativenumber signcolumn=no foldcolumn=0 colorcolumn= winfixwidth",
+                    "let b:mdok_margin = 1",
+                    "let w:mdok_margin = 1",
+                    f"let g:mdok_margin_width = {margin_width}",
+                    "silent! noautocmd file mdok://margin",
+                    "execute 'nnoremap <buffer> <silent> q :call MdokSmartQuit()<CR>'",
+                    "execute 'nnoremap <buffer> <silent> Q :qa!<CR>'",
+                    "execute 'nnoremap <buffer> <silent> <LeftMouse> <Cmd>wincmd l<CR>'",
+                    "execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
+                    "execute 'nnoremap <buffer> <silent> I <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w>h <Nop>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w><Left> <Nop>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w>w <Nop>'",
+                    "execute 'nnoremap <buffer> <silent> <C-w>W <Nop>'",
+                    "wincmd l",
+                ]
+            )
+
+        init_cmds.extend(
+            [
+                f"let g:tb = term_start(['cat', '{abs_temp}'], {{'curwin': 1, 'term_finish': 'open', 'exit_cb': {{j, s -> timer_start(20, {{-> feedkeys(\"{nav_action}\", \"tx!\")}})}}}})",
+                "setlocal nonumber norelativenumber signcolumn=no foldcolumn=0 colorcolumn= nobuflisted bufhidden=wipe",
+                "let b:mdok_viewer = 1",
+                "let w:mdok_viewer = 1",
+                f"if filereadable('{abs_temp}.vim') | execute 'source ' . fnameescape('{abs_temp}.vim') | endif",
                 "execute 'nnoremap <buffer> <silent> q :call MdokSmartQuit()<CR>'",
                 "execute 'nnoremap <buffer> <silent> Q :qa!<CR>'",
-                "execute 'nnoremap <buffer> <silent> <LeftMouse> <Cmd>wincmd l<CR>'",
-                "execute 'nnoremap <buffer> <silent> i <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
-                "execute 'nnoremap <buffer> <silent> I <Cmd>wincmd l<CR>:call MdokEditSource()<CR>'",
+                "execute 'nnoremap <buffer> <silent> G :call MdokJumpToEnd()<CR>'",
+                "execute 'nnoremap <buffer> <silent> b :call MdokGoBack()<CR>'",
+                "execute 'nnoremap <buffer> <silent> B :call MdokGoBack()<CR>'",
+                "execute 'nnoremap <buffer> <silent> u :call MdokGoBack()<CR>'",
+                "execute 'nnoremap <buffer> <silent> <BS> :call MdokGoBack()<CR>'",
+                "execute 'nnoremap <buffer> <silent> <C-o> :call MdokGoBack()<CR>'",
+                "execute 'nnoremap <buffer> <silent> <C-t> :call MdokGoBack()<CR>'",
+                "execute 'nnoremap <buffer> <silent> <Space> <C-f>'",
+                "execute 'nnoremap <buffer> <silent> n nzz'",
+                "execute 'nnoremap <buffer> <silent> N Nzz'",
+                "execute 'nnoremap <buffer> <silent> <C-d> <C-d>zz'",
+                "execute 'nnoremap <buffer> <silent> <C-u> <C-u>zz'",
                 "execute 'nnoremap <buffer> <silent> <C-w>h <Nop>'",
                 "execute 'nnoremap <buffer> <silent> <C-w><Left> <Nop>'",
                 "execute 'nnoremap <buffer> <silent> <C-w>w <Nop>'",
                 "execute 'nnoremap <buffer> <silent> <C-w>W <Nop>'",
-                "wincmd l",
-            ])
-
-        init_cmds.extend([
-            f"let g:tb = term_start(['cat', '{abs_temp}'], {{'curwin': 1, 'term_finish': 'open', 'exit_cb': {{j, s -> timer_start(20, {{-> feedkeys(\"{nav_action}\", \"tx!\")}})}}}})",
-            "setlocal nonumber norelativenumber signcolumn=no foldcolumn=0 colorcolumn= nobuflisted bufhidden=wipe",
-            "let b:mdok_viewer = 1",
-            "let w:mdok_viewer = 1",
-            f"if filereadable('{abs_temp}.vim') | execute 'source ' . fnameescape('{abs_temp}.vim') | endif",
-            "execute 'nnoremap <buffer> <silent> q :call MdokSmartQuit()<CR>'",
-            "execute 'nnoremap <buffer> <silent> Q :qa!<CR>'",
-            "execute 'nnoremap <buffer> <silent> G :call MdokJumpToEnd()<CR>'",
-            "execute 'nnoremap <buffer> <silent> b :call MdokGoBack()<CR>'",
-            "execute 'nnoremap <buffer> <silent> B :call MdokGoBack()<CR>'",
-            "execute 'nnoremap <buffer> <silent> u :call MdokGoBack()<CR>'",
-            "execute 'nnoremap <buffer> <silent> <BS> :call MdokGoBack()<CR>'",
-            "execute 'nnoremap <buffer> <silent> <C-o> :call MdokGoBack()<CR>'",
-            "execute 'nnoremap <buffer> <silent> <C-t> :call MdokGoBack()<CR>'",
-            "execute 'nnoremap <buffer> <silent> <Space> <C-f>'",
-            "execute 'nnoremap <buffer> <silent> n nzz'",
-            "execute 'nnoremap <buffer> <silent> N Nzz'",
-            "execute 'nnoremap <buffer> <silent> <C-d> <C-d>zz'",
-            "execute 'nnoremap <buffer> <silent> <C-u> <C-u>zz'",
-            "execute 'nnoremap <buffer> <silent> <C-w>h <Nop>'",
-            "execute 'nnoremap <buffer> <silent> <C-w><Left> <Nop>'",
-            "execute 'nnoremap <buffer> <silent> <C-w>w <Nop>'",
-            "execute 'nnoremap <buffer> <silent> <C-w>W <Nop>'",
-            f"execute 'nnoremap <buffer> <silent> L :!less -R -i -j.5 -g -J --use-color -DSkY {abs_temp}<CR>'",
-        ])
+                f"execute 'nnoremap <buffer> <silent> L :!less -R -i -j.5 -g -J --use-color -DSkY {abs_temp}<CR>'",
+            ]
+        )
         if left_margin > 1:
-            init_cmds.append("execute 'autocmd BufWipeout <buffer> if tabpagenr(\"$\") == 1 && winnr(\"$\") <= 1 && (getwinvar(1, \"mdok_margin\", 0) || getbufvar(winbufnr(1), \"mdok_margin\", 0)) | qa! | endif'")
-        init_cmds.extend([
-            "execute 'nnoremap <buffer> <silent> i :call MdokEditSource()<CR>'",
-            "execute 'nnoremap <buffer> <silent> I :call MdokEditSource()<CR>'",
-        ])
+            init_cmds.append(
+                'execute \'autocmd BufWipeout <buffer> if tabpagenr("$") == 1 && winnr("$") <= 1 && (getwinvar(1, "mdok_margin", 0) || getbufvar(winbufnr(1), "mdok_margin", 0)) | qa! | endif\''
+            )
+        init_cmds.extend(
+            [
+                "execute 'nnoremap <buffer> <silent> i :call MdokEditSource()<CR>'",
+                "execute 'nnoremap <buffer> <silent> I :call MdokEditSource()<CR>'",
+            ]
+        )
 
         cmd = [
             bin_path,
-            "--cmd", "let g:startify_disable_at_vimenter = 1",
-            "-c", " | ".join(init_cmds),
+            "--cmd",
+            "let g:startify_disable_at_vimenter = 1",
+            "-c",
+            " | ".join(init_cmds),
         ]
         if left_margin > 1:
-            cmd.extend(["-c", "autocmd WinClosed * if tabpagenr('$') == 1 && winnr('$') <= 1 && (getwinvar(1, 'mdok_margin', 0) || getbufvar(winbufnr(1), 'mdok_margin', 0)) | qa! | endif"])
+            cmd.extend(
+                [
+                    "-c",
+                    "autocmd WinClosed * if tabpagenr('$') == 1 && winnr('$') <= 1 && (getwinvar(1, 'mdok_margin', 0) || getbufvar(winbufnr(1), 'mdok_margin', 0)) | qa! | endif",
+                ]
+            )
 
     return cmd
 
@@ -273,7 +312,9 @@ def build_pager_cmd(
 ) -> Tuple[str, List[str], Dict[str, str]]:
     """Build the engine, command list, and environment for launching the pager."""
     env = os.environ.copy()
-    engine, custom_cmd = resolve_pager(pager_opt=pager_opt, pager_cmd=pager_cmd, env=env)
+    engine, custom_cmd = resolve_pager(
+        pager_opt=pager_opt, pager_cmd=pager_cmd, env=env
+    )
 
     if engine == "custom" and custom_cmd:
         return engine, custom_cmd, env
@@ -363,12 +404,16 @@ def spawn_pager(
         return 0
 
     if engine in ("nvim", "vim"):
-        tmp = tempfile.NamedTemporaryFile("w", suffix=".ansi", encoding="utf-8", delete=False)
+        tmp = tempfile.NamedTemporaryFile(
+            "w", suffix=".ansi", encoding="utf-8", delete=False
+        )
         tmp_path = tmp.name
         tmp.close()
         try:
             buf = io.StringIO()
-            tmp_console = Console(file=buf, theme=theme, width=term_width, force_terminal=True)
+            tmp_console = Console(
+                file=buf, theme=theme, width=term_width, force_terminal=True
+            )
             write_fn(tmp_console)
             content = buf.getvalue().rstrip() + "\n"
             with open(tmp_path, "w", encoding="utf-8") as f_out:

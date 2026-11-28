@@ -4,7 +4,9 @@ import select
 import shutil
 import tempfile
 import time
+
 import pytest
+
 from mdok.pager import build_editor_cmd
 
 
@@ -12,7 +14,9 @@ from mdok.pager import build_editor_cmd
 def test_vim_pager_pty_execution():
     """Verify that Vim with +terminal launches cleanly in a real PTY without crashes or blank buffers."""
     with tempfile.NamedTemporaryFile("w", suffix=".ansi", delete=False) as f:
-        f.write("\x1b[1;32m# THIS IS THE REAL DOCUMENT\x1b[0m\n\nContent paragraph.\nMore text here.")
+        f.write(
+            "\x1b[1;32m# THIS IS THE REAL DOCUMENT\x1b[0m\n\nContent paragraph.\nMore text here."
+        )
         temp_path = f.name
 
     dump_path = temp_path + ".dump"
@@ -27,7 +31,9 @@ def test_vim_pager_pty_execution():
         os.close(slave)
         os.environ["TERM"] = "xterm-256color"
 
-        base_cmd = build_editor_cmd("vim", temp_path, search_query="paragraph", left_margin=15)
+        base_cmd = build_editor_cmd(
+            "vim", temp_path, search_query="paragraph", left_margin=15
+        )
         # Append diagnostic dump and quit
         cmd = base_cmd + [
             "-c",

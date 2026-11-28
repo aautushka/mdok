@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+
 import pytest
 
 
@@ -21,15 +22,27 @@ def test_nvim_tab_and_buffer_cleanliness():
     with open(src_md, "w") as f:
         f.write("# Clean Tab Test\n\nInitial body.\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "--no-center", "-w", "80"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "--no-center",
+            "-w",
+            "80",
+        ],
+        check=True,
+    )
 
-    buftabline_plugin = os.path.expanduser("~/.vim/bundle/vim-buftabline/plugin/buftabline.vim")
-    buftabline_src = f"source {buftabline_plugin}" if os.path.exists(buftabline_plugin) else ""
+    buftabline_plugin = os.path.expanduser(
+        "~/.vim/bundle/vim-buftabline/plugin/buftabline.vim"
+    )
+    buftabline_src = (
+        f"source {buftabline_plugin}" if os.path.exists(buftabline_plugin) else ""
+    )
 
     test_harness = f"""
 set nocompatible
@@ -133,17 +146,27 @@ qa!
         try:
             assert os.path.exists(dump_path), "dump file not written"
             with open(dump_path) as df:
-                lines = [l.rstrip("\n") for l in df.readlines()]
+                lines = [l.rstrip("\n") for l in df]
             log_dict = dict(l.split(": ", 1) for l in lines)
-            assert log_dict.get("initial") == "tabs=1 bufs=[]", f"Unexpected initial state: {log_dict.get('initial')}"
+            assert log_dict.get("initial") == "tabs=1 bufs=[]", (
+                f"Unexpected initial state: {log_dict.get('initial')}"
+            )
             assert "tabs=2" in log_dict.get("after_e1", "")
             assert "doc.md" in log_dict.get("after_e1", "")
-            assert log_dict.get("after_e2_same") == log_dict.get("after_e1"), "Duplicate tab created"
+            assert log_dict.get("after_e2_same") == log_dict.get("after_e1"), (
+                "Duplicate tab created"
+            )
             assert "tabs=2" in log_dict.get("after_tabprev1", "")
-            assert "doc.ansi" not in log_dict.get("after_tabprev1", ""), "ANSI terminal leaked into listed buffers"
+            assert "doc.ansi" not in log_dict.get("after_tabprev1", ""), (
+                "ANSI terminal leaked into listed buffers"
+            )
             assert "tabs=2" in log_dict.get("after_tabprev2", "")
-            assert "doc.ansi" not in log_dict.get("after_tabprev2", ""), "ANSI terminal leaked on second reload"
-            assert log_dict.get("after_bdelete") == "tabs=1 bufs=[]", f"Unexpected after bdelete: {log_dict.get('after_bdelete')}"
+            assert "doc.ansi" not in log_dict.get("after_tabprev2", ""), (
+                "ANSI terminal leaked on second reload"
+            )
+            assert log_dict.get("after_bdelete") == "tabs=1 bufs=[]", (
+                f"Unexpected after bdelete: {log_dict.get('after_bdelete')}"
+            )
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -160,12 +183,20 @@ def test_vim_tab_and_buffer_cleanliness():
     with open(src_md, "w") as f:
         f.write("# Clean Vim Tab Test\n\nInitial body.\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "--no-center", "-w", "80"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "--no-center",
+            "-w",
+            "80",
+        ],
+        check=True,
+    )
 
     test_harness = f"""
 set nocompatible
@@ -268,17 +299,27 @@ qa!
         try:
             assert os.path.exists(dump_path), "dump file not written"
             with open(dump_path) as df:
-                lines = [l.rstrip("\n") for l in df.readlines()]
+                lines = [l.rstrip("\n") for l in df]
             log_dict = dict(l.split(": ", 1) for l in lines)
-            assert log_dict.get("initial") == "tabs=1 bufs=[]", f"Unexpected initial state: {log_dict.get('initial')}"
+            assert log_dict.get("initial") == "tabs=1 bufs=[]", (
+                f"Unexpected initial state: {log_dict.get('initial')}"
+            )
             assert "tabs=2" in log_dict.get("after_e1", "")
             assert "doc.md" in log_dict.get("after_e1", "")
-            assert log_dict.get("after_e2_same") == log_dict.get("after_e1"), "Duplicate tab created"
+            assert log_dict.get("after_e2_same") == log_dict.get("after_e1"), (
+                "Duplicate tab created"
+            )
             assert "tabs=2" in log_dict.get("after_tabprev1", "")
-            assert "doc.ansi" not in log_dict.get("after_tabprev1", ""), "ANSI terminal leaked into listed buffers"
+            assert "doc.ansi" not in log_dict.get("after_tabprev1", ""), (
+                "ANSI terminal leaked into listed buffers"
+            )
             assert "tabs=2" in log_dict.get("after_tabprev2", "")
-            assert "doc.ansi" not in log_dict.get("after_tabprev2", ""), "ANSI terminal leaked on second reload"
-            assert log_dict.get("after_bdelete") == "tabs=1 bufs=[]", f"Unexpected after bdelete: {log_dict.get('after_bdelete')}"
+            assert "doc.ansi" not in log_dict.get("after_tabprev2", ""), (
+                "ANSI terminal leaked on second reload"
+            )
+            assert log_dict.get("after_bdelete") == "tabs=1 bufs=[]", (
+                f"Unexpected after bdelete: {log_dict.get('after_bdelete')}"
+            )
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -295,12 +336,19 @@ def test_nvim_centered_gutter_preserved_after_edit():
     with open(src_md, "w") as f:
         f.write("# Centered Doc\n\nCentered test content.\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "-w", "60"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "-w",
+            "60",
+        ],
+        check=True,
+    )
 
     test_harness = f"""
 set nocompatible
@@ -394,12 +442,20 @@ qa!
         try:
             assert os.path.exists(dump_path), "dump file not written"
             with open(dump_path) as df:
-                lines = [l.rstrip("\n") for l in df.readlines()]
+                lines = [l.rstrip("\n") for l in df]
             log_dict = dict(l.split(": ", 1) for l in lines)
-            assert log_dict.get("initial") == "tabs=1 wins=2 margin=1", f"Unexpected initial state: {log_dict.get('initial')}"
-            assert log_dict.get("after_e") == "tabs=2 wins=1 margin=0", f"Unexpected edit state: {log_dict.get('after_e')}"
-            assert log_dict.get("after_tabprev") == "tabs=2 wins=2 margin=1", f"Unexpected tabprev state: {log_dict.get('after_tabprev')}"
-            assert log_dict.get("after_bdelete") == "tabs=1 wins=2 margin=1", f"Margin gutter was lost after edit close: {log_dict.get('after_bdelete')}"
+            assert log_dict.get("initial") == "tabs=1 wins=2 margin=1", (
+                f"Unexpected initial state: {log_dict.get('initial')}"
+            )
+            assert log_dict.get("after_e") == "tabs=2 wins=1 margin=0", (
+                f"Unexpected edit state: {log_dict.get('after_e')}"
+            )
+            assert log_dict.get("after_tabprev") == "tabs=2 wins=2 margin=1", (
+                f"Unexpected tabprev state: {log_dict.get('after_tabprev')}"
+            )
+            assert log_dict.get("after_bdelete") == "tabs=1 wins=2 margin=1", (
+                f"Margin gutter was lost after edit close: {log_dict.get('after_bdelete')}"
+            )
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -416,12 +472,19 @@ def test_vim_centered_gutter_preserved_after_edit():
     with open(src_md, "w") as f:
         f.write("# Centered Vim Doc\n\nCentered test content.\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "-w", "60"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "-w",
+            "60",
+        ],
+        check=True,
+    )
 
     test_harness = f"""
 set nocompatible
@@ -515,12 +578,20 @@ qa!
         try:
             assert os.path.exists(dump_path), "dump file not written"
             with open(dump_path) as df:
-                lines = [l.rstrip("\n") for l in df.readlines()]
+                lines = [l.rstrip("\n") for l in df]
             log_dict = dict(l.split(": ", 1) for l in lines)
-            assert log_dict.get("initial") == "tabs=1 wins=2 margin=1", f"Unexpected initial state: {log_dict.get('initial')}"
-            assert log_dict.get("after_e") == "tabs=2 wins=1 margin=0", f"Unexpected edit state: {log_dict.get('after_e')}"
-            assert log_dict.get("after_tabprev") == "tabs=2 wins=2 margin=1", f"Unexpected tabprev state: {log_dict.get('after_tabprev')}"
-            assert log_dict.get("after_bdelete") == "tabs=1 wins=2 margin=1", f"Margin gutter was lost after edit close: {log_dict.get('after_bdelete')}"
+            assert log_dict.get("initial") == "tabs=1 wins=2 margin=1", (
+                f"Unexpected initial state: {log_dict.get('initial')}"
+            )
+            assert log_dict.get("after_e") == "tabs=2 wins=1 margin=0", (
+                f"Unexpected edit state: {log_dict.get('after_e')}"
+            )
+            assert log_dict.get("after_tabprev") == "tabs=2 wins=2 margin=1", (
+                f"Unexpected tabprev state: {log_dict.get('after_tabprev')}"
+            )
+            assert log_dict.get("after_bdelete") == "tabs=1 wins=2 margin=1", (
+                f"Margin gutter was lost after edit close: {log_dict.get('after_bdelete')}"
+            )
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -537,12 +608,19 @@ def test_vim_gutter_divider_cleanliness():
     with open(src_md, "w") as f:
         f.write("# Hello\n\nSome text content\n")
 
-    subprocess.run([
-        sys.executable, "-m", "mdok.cli",
-        "--render-ansi", ansi_path,
-        src_md,
-        "-w", "40"
-    ], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mdok.cli",
+            "--render-ansi",
+            ansi_path,
+            src_md,
+            "-w",
+            "40",
+        ],
+        check=True,
+    )
 
     test_harness = f"""
 set nocompatible
@@ -603,12 +681,12 @@ qa!
     try:
         assert os.path.exists(dump_path), "dump file not written"
         with open(dump_path) as df:
-            lines = [l.rstrip("\n") for l in df.readlines()]
+            lines = [l.rstrip("\n") for l in df]
         log_dict = dict(l.split(" ", 1) for l in lines)
         for state in ["initial", "after_tabprev", "after_close_edit"]:
             info = log_dict.get(state, "")
-            assert "links to Normal" in info, f"VertSplit not linked to Normal in {state}: {info}"
+            assert "links to Normal" in info, (
+                f"VertSplit not linked to Normal in {state}: {info}"
+            )
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
-
-

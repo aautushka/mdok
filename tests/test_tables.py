@@ -1,10 +1,6 @@
-import pytest
 from rich.console import Console
 
 from mdok.renderer import DocMarkdown
-from mdok.theme import BOX_STYLES
-
-
 
 SAMPLE_TABLE_MD = """
 | Feature | Alignment | Description |
@@ -54,4 +50,3 @@ def test_table_bracketed_content():
     assert "items[0]" in output
     assert "std::vector<int>[N]" in output
     assert "[Const] 42" in output
-

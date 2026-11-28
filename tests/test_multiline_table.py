@@ -1,5 +1,5 @@
-import pytest
 from rich.console import Console
+
 from mdok.renderer import DocMarkdown
 
 MULTILINE_TABLE_MD = """
