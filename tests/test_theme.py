@@ -1,12 +1,14 @@
 from rich.console import Console
 
 from mdok.renderer import DocMarkdown
-from mdok.theme import DEFAULT_THEME
+from mdok.theme import CLASSIC_THEME, DEFAULT_THEME, SOFT_DARK_THEME
 
 
 def test_code_style_in_theme():
     style = DEFAULT_THEME.styles.get("markdown.code")
     assert style is not None
+    assert DEFAULT_THEME is SOFT_DARK_THEME
+    assert CLASSIC_THEME.styles.get("markdown.code") is not None
 
 
 def test_inline_code_rendering():
