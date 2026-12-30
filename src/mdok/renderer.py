@@ -31,7 +31,7 @@ from rich.text import Text, TextType
 
 from mdok.canvas import rstrip_segments
 from mdok.images import DocImageItem
-from mdok.latex import enable_latex_math
+from mdok.latex import enable_latex_math, normalize_box_arrows
 from mdok.mermaid import MermaidDiagram, is_mermaid_flowchart, parse_mermaid_flowchart
 from mdok.theme import BOOKTABS, BOX_STYLES
 
@@ -530,6 +530,11 @@ class DocCodeBlock(CodeBlock):
     """Code block that renders Mermaid flowcharts/graphs as visual terminal diagrams,
     falling back to a standard raw CodeBlock if parsing or rendering fails for any reason."""
 
+    def on_text(self, context: MarkdownContext, text: TextType) -> None:
+        if isinstance(text, str):
+            text = normalize_box_arrows(text)
+        super().on_text(context, text)
+
     def __rich_console__(
         self, console: Console, options: ConsoleOptions
     ) -> RenderResult:
@@ -781,7 +786,7 @@ class DocMarkdown(Markdown):
             self_closing = token.nesting == 0
 
             if node_type == "text":
-                context.on_text(token.content, node_type)
+                context.on_text(normalize_box_arrows(token.content), node_type)
             elif node_type == "hardbreak":
                 context.on_text("\n", node_type)
             elif node_type == "softbreak":
