@@ -227,3 +227,69 @@ def test_granular_list_and_table_diff():
     assert DIFF_GUTTER_HEAD in sub_b
     assert DIFF_GUTTER_HEAD in row_2
     assert doc.diff_block_count == 2
+
+    # Also verify that nested list lines are NOT clipped to a narrower width than unchanged lines
+    md_wrap = (
+        "1. Outer numbered item:\n"
+        "   - Unchanged bullet with a long line of text that wraps around to the next line cleanly.\n"
+        "   - Added bullet with a long line of text that wraps around to the next line cleanly.\n"
+    )
+    doc_wrap = DocMarkdown(
+        md_wrap,
+        doc_width=60,
+        left_margin=4,
+        term_width=70,
+        diff_hunks=[
+            DiffHunk(start_line=3, end_line=3, kind="add", old_count=0, new_count=1)
+        ],
+    )
+    buf_wrap = io.StringIO()
+    console_wrap = Console(
+        file=buf_wrap, theme=DEFAULT_THEME, width=70, force_terminal=True
+    )
+    console_wrap.print(doc_wrap)
+    wrap_lines = strip_ansi(buf_wrap.getvalue()).splitlines()
+    unchanged_l1 = next(l for l in wrap_lines if "Unchanged bullet" in l)
+    added_l1 = next(l for l in wrap_lines if "Added bullet" in l)
+    # The word "wraps" should fit on line 1 of both bullets without being clipped!
+    assert "wraps" in unchanged_l1
+    assert "wraps" in added_l1
+
+    # Also verify against the exact nested list structure from SKILL.md that no right-edge
+    # words (like "word_oracle.py" or "WINWORD.EXE" or "rules).") are truncated.
+    skill_snippet = (
+        "1. **Run a Dual-Mode (`cm14` & `cm15`, plus `cm12` when relevant) Probe in `scripts/word_oracle.py`:**\n"
+        "   - **Synthetic XML / Multi-Case Batching:** Use `python3 scripts/word_oracle.py --compat 14,15 --body-xml '...'` or batch multiple cases in a single `WINWORD.EXE` invocation via repeatable `--case 'name=<xml>'`, `--cases-json <cases.json>`, or repeatable `--probe 'name=<xml>'` (add `--borders` to inspect PDFium vector border rules).\n"
+    )
+    doc_skill = DocMarkdown(
+        skill_snippet,
+        doc_width=88,
+        left_margin=10,
+        term_width=120,
+        diff_hunks=[
+            DiffHunk(start_line=2, end_line=2, kind="mod", old_count=1, new_count=1)
+        ],
+    )
+    doc_skill_nodiff = DocMarkdown(
+        skill_snippet,
+        doc_width=88,
+        left_margin=10,
+        term_width=120,
+    )
+    buf_s1 = io.StringIO()
+    buf_s2 = io.StringIO()
+    Console(file=buf_s1, theme=DEFAULT_THEME, width=120, force_terminal=True).print(
+        doc_skill
+    )
+    Console(file=buf_s2, theme=DEFAULT_THEME, width=120, force_terminal=True).print(
+        doc_skill_nodiff
+    )
+    lines_diff = [
+        l.replace(DIFF_GUTTER_HEAD, " ").replace(DIFF_GUTTER_BODY, " ").strip()
+        for l in strip_ansi(buf_s1.getvalue()).splitlines()
+        if l.strip()
+    ]
+    lines_nodiff = [
+        l.strip() for l in strip_ansi(buf_s2.getvalue()).splitlines() if l.strip()
+    ]
+    assert lines_diff == lines_nodiff

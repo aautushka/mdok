@@ -48,8 +48,8 @@ DIFF_MARKER_RE = re.compile(r"\x00MDOK_DIFF_(add|mod|del)_(HEAD|BODY)\x00")
 def _inject_diff_markers(
     lines: List[List[Segment]], diff_kind: Optional[str]
 ) -> List[List[Segment]]:
-    """Prepend invisible 0-width diff markers to rendered lines of a sub-element
-    so the top-level canvas emitter can place gutter bars on exact changed items."""
+    """Attach diff metadata (`Style.from_meta`) to rendered lines of a sub-element
+    without changing text length, so Rich's cell-width calculations never clip text."""
     if not diff_kind:
         return lines
     out: List[List[Segment]] = []
@@ -61,8 +61,13 @@ def _inject_diff_markers(
             continue
         tag = "HEAD" if first else "BODY"
         first = False
-        marker = f"\x00MDOK_DIFF_{diff_kind}_{tag}\x00"
-        out.append([Segment(marker)] + list(line))
+        meta_style = Style.from_meta({"mdok_diff": diff_kind, "mdok_diff_tag": tag})
+        first_seg = line[0]
+        combined_style = (
+            (first_seg.style + meta_style) if first_seg.style else meta_style
+        )
+        new_first = Segment(first_seg.text, combined_style, first_seg.control)
+        out.append([new_first] + list(line[1:]))
     return out
 
 
@@ -629,15 +634,28 @@ class DocCodeBlock(CodeBlock):
             # padding=1 adds 1 top padding line and 1 bottom padding line
             for idx, sline in enumerate(syn_lines):
                 code_idx = idx - 1
+                l_kind = None
                 if 0 <= code_idx < len(code_lines):
                     src_line_1 = content_start_1 + code_idx
                     l_kind = match_block_diff(
                         (src_line_1 - 1, src_line_1), self._diff_hunks
                     )
-                    if l_kind:
-                        yield Segment(f"\x00MDOK_DIFF_{l_kind}_HEAD\x00")
-                for seg in sline:
-                    yield seg
+                if l_kind and sline:
+                    meta_style = Style.from_meta(
+                        {"mdok_diff": l_kind, "mdok_diff_tag": "HEAD"}
+                    )
+                    first_seg = sline[0]
+                    combined_style = (
+                        (first_seg.style + meta_style)
+                        if first_seg.style
+                        else meta_style
+                    )
+                    yield Segment(first_seg.text, combined_style, first_seg.control)
+                    for seg in sline[1:]:
+                        yield seg
+                else:
+                    for seg in sline:
+                        yield seg
                 yield Segment.line()
             return
 
@@ -907,19 +925,10 @@ class DocMarkdown(Markdown):
                 for seg in stripped:
                     if seg.style and seg.style._meta and "mdok_diff" in seg.style.meta:
                         line_diff_kind = seg.style.meta["mdok_diff"]
-                        line_diff_tag = "BODY" if prev_had_gutter else "HEAD"
-                    if "\x00MDOK_DIFF_" in seg.text:
-                        for m in DIFF_MARKER_RE.finditer(seg.text):
-                            # Prefer the innermost (last) marker on the line
-                            line_diff_kind = m.group(1)
-                            line_diff_tag = m.group(2)
-                        new_text = DIFF_MARKER_RE.sub("", seg.text)
-                        if new_text:
-                            cleaned_segments.append(
-                                Segment(new_text, seg.style, seg.control)
-                            )
-                    else:
-                        cleaned_segments.append(seg)
+                        line_diff_tag = seg.style.meta.get(
+                            "mdok_diff_tag", "BODY" if prev_had_gutter else "HEAD"
+                        )
+                    cleaned_segments.append(seg)
 
                 if not line_diff_kind and top_diff_kind:
                     line_diff_kind = top_diff_kind
