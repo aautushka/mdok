@@ -34,11 +34,17 @@ def build_less_cmd(
     filename: Optional[str] = None,
     search_query: Optional[str] = None,
     less_bin: Optional[str] = None,
+    diff_count: int = 0,
 ) -> List[str]:
     """Build tuned less pager command."""
     bin_path = less_bin or shutil.which("less") or "less"
     doc_name = os.path.basename(filename) if filename and filename != "-" else "mdok"
-    prompt = f"[mdok] {doc_name}?lt Line %lt?L/%L.:?pt %pt\\%..: "
+    diff_info = (
+        f" [{diff_count} diff{'s' if diff_count != 1 else ''}: n/N]"
+        if diff_count > 0
+        else ""
+    )
+    prompt = f"[mdok] {doc_name}{diff_info}?lt Line %lt?L/%L.:?pt %pt\\%..: "
 
     cmd = [
         bin_path,
@@ -46,11 +52,14 @@ def build_less_cmd(
         "-i",
         "-j.5",
         "-g",
-        "-J",
-        "--use-color",
-        "-DSkY",
-        f"-P{prompt}",
     ]
+    if diff_count > 0:
+        # In diff mode, omit -J (which draws '*' in the left column) and pass -G
+        # so less jumps to diff markers via n/N without painting them yellow.
+        cmd.append("-G")
+    else:
+        cmd.extend(["-J", "--use-color", "-DSkY"])
+    cmd.append(f"-P{prompt}")
     if search_query:
         cmd.append(f"+/{search_query}")
     return cmd
@@ -309,6 +318,7 @@ def build_pager_cmd(
     pager_opt: Optional[str] = None,
     temp_file: Optional[str] = None,
     left_margin: int = 0,
+    diff_count: int = 0,
 ) -> Tuple[str, List[str], Dict[str, str]]:
     """Build the engine, command list, and environment for launching the pager."""
     env = os.environ.copy()
@@ -331,6 +341,7 @@ def build_pager_cmd(
         cmd = build_less_cmd(
             filename=filename,
             search_query=search_query,
+            diff_count=diff_count,
         )
         return engine, cmd, env
     else:

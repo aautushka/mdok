@@ -49,6 +49,9 @@ CLASSIC_THEME = Theme(
         "markdown.diagram.text": "bold bright_white",
         "markdown.diagram.arrow": "cyan",
         "markdown.diagram.label": "#88c0d0",
+        "markdown.diff.add": "bold bright_green",
+        "markdown.diff.mod": "bold bright_yellow",
+        "markdown.diff.del": "bold bright_red",
     }
 )
 
@@ -85,6 +88,9 @@ SOFT_DARK_THEME = Theme(
         "markdown.diagram.text": "bold bright_white",
         "markdown.diagram.arrow": "cyan",
         "markdown.diagram.label": "#88c0d0",
+        "markdown.diff.add": "bold #9ece6a",
+        "markdown.diff.mod": "bold #e0af68",
+        "markdown.diff.del": "bold #f7768e",
     }
 )
 

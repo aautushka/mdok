@@ -11,6 +11,8 @@ from rich.markdown import (
     BlockQuote,
     CodeBlock,
     Heading,
+    ListElement,
+    ListItem,
     Markdown,
     MarkdownContext,
     MarkdownElement,
@@ -19,6 +21,7 @@ from rich.markdown import (
     TableBodyElement,
     TableDataElement,
     TableHeaderElement,
+    TableRowElement,
     UnknownElement,
 )
 from rich.padding import Padding
@@ -30,10 +33,37 @@ from rich.table import Table
 from rich.text import Text, TextType
 
 from mdok.canvas import rstrip_segments
+from mdok.diff import DiffHunk, match_block_diff
 from mdok.images import DocImageItem
 from mdok.latex import enable_latex_math, normalize_box_arrows
 from mdok.mermaid import MermaidDiagram, is_mermaid_flowchart, parse_mermaid_flowchart
 from mdok.theme import BOOKTABS, BOX_STYLES
+
+DIFF_GUTTER_HEAD = "█"
+DIFF_GUTTER_BODY = "▊"
+DIFF_GUTTER_WIDTH = 6
+DIFF_MARKER_RE = re.compile(r"\x00MDOK_DIFF_(add|mod|del)_(HEAD|BODY)\x00")
+
+
+def _inject_diff_markers(
+    lines: List[List[Segment]], diff_kind: Optional[str]
+) -> List[List[Segment]]:
+    """Prepend invisible 0-width diff markers to rendered lines of a sub-element
+    so the top-level canvas emitter can place gutter bars on exact changed items."""
+    if not diff_kind:
+        return lines
+    out: List[List[Segment]] = []
+    first = True
+    for line in lines:
+        stripped = rstrip_segments(line)
+        if not stripped:
+            out.append(line)
+            continue
+        tag = "HEAD" if first else "BODY"
+        first = False
+        marker = f"\x00MDOK_DIFF_{diff_kind}_{tag}\x00"
+        out.append([Segment(marker)] + list(line))
+    return out
 
 
 def calculate_smart_column_widths(
@@ -218,14 +248,16 @@ class DocTableElement(MarkdownElement):
         headers: List[str] = []
         if self.header is not None and self.header.row is not None:
             for cell in self.header.row.cells:
-                headers.append(cell.content.plain)
+                headers.append(DIFF_MARKER_RE.sub("", cell.content.plain))
         elif self.body is not None and self.body.rows:
             headers = [f"Col {i + 1}" for i in range(len(self.body.rows[0].cells))]
 
         rows: List[List[str]] = []
         if self.body is not None:
             for row in self.body.rows:
-                rows.append([cell.content.plain for cell in row.cells])
+                rows.append(
+                    [DIFF_MARKER_RE.sub("", cell.content.plain) for cell in row.cells]
+                )
         return headers, rows
 
     def get_ideal_width(self) -> int:
@@ -284,7 +316,17 @@ class DocTableElement(MarkdownElement):
                 row_content = [cell.content for cell in row.cells]
                 while len(row_content) < column_count:
                     row_content.append(Text(""))
-                table.add_row(*row_content[:column_count])
+                row_diff = getattr(row, "_diff_kind", None)
+                if not row_diff:
+                    for cell in row.cells:
+                        cell_diff = getattr(cell, "_diff_kind", None)
+                        if cell_diff:
+                            row_diff = cell_diff
+                            break
+                row_style = (
+                    Style.from_meta({"mdok_diff": row_diff}) if row_diff else None
+                )
+                table.add_row(*row_content[:column_count], style=row_style)
 
         # Apply smart column widths
         if column_count > 0:
@@ -358,6 +400,10 @@ class DocTableDataElement(TableDataElement):
     Table data cell supporting <br>, <br/>, <br /> HTML line breaks
     inside table cells.
     """
+
+    def on_enter(self, context: MarkdownContext) -> None:
+        super().on_enter(context)
+        self._diff_kind = getattr(self, "_diff_kind", None)
 
     def on_child_close(self, context: MarkdownContext, child: MarkdownElement) -> bool:
         if isinstance(child, DocImageItem):
@@ -530,6 +576,12 @@ class DocCodeBlock(CodeBlock):
     """Code block that renders Mermaid flowcharts/graphs as visual terminal diagrams,
     falling back to a standard raw CodeBlock if parsing or rendering fails for any reason."""
 
+    def __init__(self, lexer_name: str, theme: str) -> None:
+        super().__init__(lexer_name, theme)
+        self._diff_kind: Optional[str] = None
+        self._token_map: Optional[Tuple[int, int]] = None
+        self._diff_hunks: List[DiffHunk] = []
+
     def on_text(self, context: MarkdownContext, text: TextType) -> None:
         if isinstance(text, str):
             text = normalize_box_arrows(text)
@@ -555,6 +607,40 @@ class DocCodeBlock(CodeBlock):
                         return
         except Exception:
             pass
+
+        if self._diff_hunks and self._token_map:
+            # Render line-by-line diff markers for code blocks
+            b_start_0, b_end_0 = self._token_map
+            # For fenced code blocks (``` ... ```), line 0 of self.text is at source line b_start_0 + 2 (1-indexed)
+            # For indented code blocks, line 0 of self.text is at source line b_start_0 + 1
+            is_fenced = (b_end_0 - b_start_0) >= len(code.splitlines()) + 2
+            content_start_1 = (b_start_0 + 2) if is_fenced else (b_start_0 + 1)
+
+            syntax = Syntax(
+                code,
+                self.lexer_name,
+                theme=self.theme,
+                word_wrap=True,
+                padding=1,
+            )
+            syn_lines = console.render_lines(syntax, options, pad=False)
+            num_syn = len(syn_lines)
+            code_lines = code.splitlines()
+            # padding=1 adds 1 top padding line and 1 bottom padding line
+            for idx, sline in enumerate(syn_lines):
+                code_idx = idx - 1
+                if 0 <= code_idx < len(code_lines):
+                    src_line_1 = content_start_1 + code_idx
+                    l_kind = match_block_diff(
+                        (src_line_1 - 1, src_line_1), self._diff_hunks
+                    )
+                    if l_kind:
+                        yield Segment(f"\x00MDOK_DIFF_{l_kind}_HEAD\x00")
+                for seg in sline:
+                    yield seg
+                yield Segment.line()
+            return
+
         yield from super().__rich_console__(console, options)
 
 
@@ -588,6 +674,54 @@ class DocLink(MarkdownElement):
             self.text.append(text, context.current_style)
 
 
+class DocListItem(ListItem):
+    """List item that supports granular per-item and nested-list diff markers."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._diff_kind: Optional[str] = None
+        self._token_map: Optional[Tuple[int, int]] = None
+
+    def render_bullet(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        render_options = options.update(width=options.max_width - 3)
+        lines = console.render_lines(self.elements, render_options, style=self.style)
+        lines = _inject_diff_markers(lines, self._diff_kind)
+        bullet_style = console.get_style("markdown.item.bullet", default="bold")
+        bullet = Segment(" • ", bullet_style)
+        padding = Segment(" " * 3, bullet_style)
+        new_line = Segment("\n")
+        for first, line in zip([True] + [False] * len(lines), lines):
+            yield bullet if first else padding
+            yield from line
+            yield new_line
+
+    def render_number(
+        self,
+        console: Console,
+        options: ConsoleOptions,
+        number: int,
+        last_number: int,
+    ) -> RenderResult:
+        number_width = len(str(last_number)) + 2
+        render_options = options.update(width=options.max_width - number_width)
+        lines = console.render_lines(self.elements, render_options, style=self.style)
+        lines = _inject_diff_markers(lines, self._diff_kind)
+        number_style = console.get_style("markdown.item.number", default="bold")
+        new_line = Segment("\n")
+        padding = Segment(" " * number_width, number_style)
+        numeral = f"{number}".rjust(number_width - 2) + ". "
+        yield Segment(numeral, number_style)
+        if lines:
+            yield from lines[0]
+            yield new_line
+            for line in lines[1:]:
+                yield padding
+                yield from line
+                yield new_line
+        else:
+            yield new_line
+
+
 class DocMarkdown(Markdown):
     """
     Markdown renderer configured with document-grade elements and smart wide table breakout.
@@ -604,6 +738,7 @@ class DocMarkdown(Markdown):
     elements["code_block"] = DocCodeBlock
     elements["link_open"] = DocLink
     elements["image"] = DocImageItem
+    elements["list_item_open"] = DocListItem
 
     def __init__(
         self,
@@ -615,6 +750,7 @@ class DocMarkdown(Markdown):
         left_margin: int = 0,
         term_width: Optional[int] = None,
         source_path: Optional[str] = None,
+        diff_hunks: Optional[List[DiffHunk]] = None,
         **kwargs,
     ) -> None:
         # Avoid calling super().__init__(markup, ...) because that invokes MarkdownIt()
@@ -622,6 +758,8 @@ class DocMarkdown(Markdown):
         self.markup = markup
         self.code_theme = code_theme
         self.source_path = source_path
+        self.diff_hunks: List[DiffHunk] = list(diff_hunks) if diff_hunks else []
+        self.diff_block_count: int = 0
         self.justify = kwargs.get("justify")
         self.style = kwargs.get("style", "none")
         self.hyperlinks = kwargs.get("hyperlinks", True)
@@ -741,6 +879,78 @@ class DocMarkdown(Markdown):
             elem_margin = 0
 
         lines = console.render_lines(element, elem_options, pad=False)
+        top_diff_kind = getattr(element, "_diff_kind", None)
+
+        if self.diff_hunks:
+            gutter_pad = " " * (DIFF_GUTTER_WIDTH - 1)
+            lead_spaces = " " * max(0, elem_margin - DIFF_GUTTER_WIDTH)
+            lead_seg = Segment(lead_spaces) if lead_spaces else None
+            effective_margin = (
+                elem_margin if elem_margin >= DIFF_GUTTER_WIDTH else DIFF_GUTTER_WIDTH
+            )
+            margin_segment = Segment(" " * effective_margin)
+
+            prev_had_gutter = False
+            for line in lines:
+                stripped = rstrip_segments(line)
+                if not stripped:
+                    yield Segment.line()
+                    prev_had_gutter = False
+                    continue
+
+                # Check if any segment in this line contains an embedded granular diff marker
+                # or a table row diff meta tag
+                line_diff_kind: Optional[str] = None
+                line_diff_tag: Optional[str] = None
+                cleaned_segments: List[Segment] = []
+
+                for seg in stripped:
+                    if seg.style and seg.style._meta and "mdok_diff" in seg.style.meta:
+                        line_diff_kind = seg.style.meta["mdok_diff"]
+                        line_diff_tag = "BODY" if prev_had_gutter else "HEAD"
+                    if "\x00MDOK_DIFF_" in seg.text:
+                        for m in DIFF_MARKER_RE.finditer(seg.text):
+                            # Prefer the innermost (last) marker on the line
+                            line_diff_kind = m.group(1)
+                            line_diff_tag = m.group(2)
+                        new_text = DIFF_MARKER_RE.sub("", seg.text)
+                        if new_text:
+                            cleaned_segments.append(
+                                Segment(new_text, seg.style, seg.control)
+                            )
+                    else:
+                        cleaned_segments.append(seg)
+
+                if not line_diff_kind and top_diff_kind:
+                    line_diff_kind = top_diff_kind
+                    line_diff_tag = "BODY" if prev_had_gutter else "HEAD"
+
+                if line_diff_kind:
+                    # Only emit the search-target HEAD marker ('▌') on the first line
+                    # of a contiguous diff region so 'n'/'N' jumps cleanly per hunk.
+                    is_head = (line_diff_tag == "HEAD") and not prev_had_gutter
+                    if is_head:
+                        self.diff_block_count += 1
+                    style_name = f"markdown.diff.{line_diff_kind}"
+                    diff_style = console.get_style(style_name, default="bold green")
+                    gutter_char = DIFF_GUTTER_HEAD if is_head else DIFF_GUTTER_BODY
+                    if lead_seg:
+                        yield lead_seg
+                    yield Segment(gutter_char, style=diff_style)
+                    yield Segment(gutter_pad)
+                    for seg in cleaned_segments:
+                        yield seg
+                    yield Segment.line()
+                    prev_had_gutter = True
+                else:
+                    prev_had_gutter = False
+                    if margin_segment:
+                        yield margin_segment
+                    for seg in cleaned_segments:
+                        yield seg
+                    yield Segment.line()
+            return
+
         margin_prefix = " " * elem_margin if elem_margin > 0 else ""
         margin_segment = Segment(margin_prefix) if margin_prefix else None
 
@@ -763,6 +973,7 @@ class DocMarkdown(Markdown):
     ) -> RenderResult:
         """Render markdown to the console, with breakout support for wide tables."""
         self.links.clear()
+        self.diff_block_count = 0
         style = console.get_style(self.style, default="none")
         options = options.update(height=None)
         context = MarkdownContext(
@@ -895,11 +1106,41 @@ class DocMarkdown(Markdown):
                 element = element_class.create(self, token)
 
                 if entering or self_closing:
+                    if self.diff_hunks and token.map:
+                        element._token_map = tuple(token.map)
+                        if isinstance(element, DocCodeBlock):
+                            element._diff_hunks = self.diff_hunks
+                        # Lists and tables delegate diff matching to their individual items/rows/cells
+                        if not isinstance(element, (ListElement, DocTableElement)):
+                            if not context.stack or isinstance(
+                                element,
+                                (DocListItem, TableRowElement, DocTableDataElement),
+                            ):
+                                element._diff_kind = match_block_diff(
+                                    token.map, self.diff_hunks
+                                )
                     context.stack.push(element)
                     element.on_enter(context)
 
                 if exiting:
                     element = context.stack.pop()
+                    # If a parent DocListItem has nested child DocListItems, don't mark the
+                    # entire parent item if the diff only overlaps its nested sub-list.
+                    if (
+                        isinstance(element, DocListItem)
+                        and getattr(element, "_diff_kind", None)
+                        and getattr(element, "_token_map", None)
+                    ):
+                        own_end = element._token_map[1]
+                        for child_el in element.elements:
+                            if isinstance(child_el, ListElement) and getattr(
+                                child_el, "_token_map", None
+                            ):
+                                own_end = min(own_end, child_el._token_map[0])
+                        if own_end < element._token_map[1]:
+                            element._diff_kind = match_block_diff(
+                                (element._token_map[0], own_end), self.diff_hunks
+                            )
                     should_render = not context.stack or (
                         context.stack
                         and context.stack.top.on_child_close(context, element)

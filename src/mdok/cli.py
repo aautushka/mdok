@@ -10,10 +10,11 @@ from rich.console import Console
 
 from mdok import __version__
 from mdok.canvas import CanvasConfig, DocumentCanvas, calculate_dimensions
+from mdok.diff import get_file_diff_hunks, match_block_diff
 from mdok.docx import DocxDocument
 from mdok.editor import write_vim_companion
 from mdok.pager import build_pager_cmd, should_use_pager, spawn_pager
-from mdok.renderer import DocMarkdown
+from mdok.renderer import DIFF_GUTTER_HEAD, DocMarkdown
 from mdok.theme import BOX_STYLES, DEFAULT_THEME
 
 
@@ -70,6 +71,17 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
         type=str,
         default=None,
         help="Initial search pattern to jump to and highlight (Vim style)",
+    )
+    parser.add_argument(
+        "-d",
+        "--diff",
+        action="store_true",
+        help="Highlight unstaged git diff blocks (git diff) in the gutter and jump to the first change",
+    )
+    parser.add_argument(
+        "--diff-staged",
+        action="store_true",
+        help="Highlight staged git diff blocks (git diff --staged) in the gutter and jump to the first change",
     )
     parser.add_argument(
         "-p",
@@ -236,6 +248,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not is_tty and args.margin is None and not args.no_center:
             left_margin = 0
 
+        diff_hunks = []
+        if args.file != "-":
+            if args.diff_staged:
+                diff_hunks = get_file_diff_hunks(args.file, staged=True)
+            elif args.diff:
+                diff_hunks = get_file_diff_hunks(args.file, staged=False)
+
         document_renderable = DocMarkdown(
             content_text,
             code_theme=args.code_theme,
@@ -245,6 +264,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             left_margin=left_margin,
             term_width=term_width,
             source_path=args.file if args.file != "-" else None,
+            diff_hunks=diff_hunks,
         )
 
     canvas = DocumentCanvas(
@@ -281,8 +301,19 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     console = Console(theme=DEFAULT_THEME, width=term_width)
 
+    # Count matched diff blocks if --diff is active
+    diff_block_count = len(getattr(document_renderable, "diff_hunks", []))
+
+    effective_search = args.search
+    if not effective_search and diff_block_count > 0:
+        effective_search = DIFF_GUTTER_HEAD
+
     # Determine whether to page
-    force_pager = True if (args.pager is not None or args.search) else None
+    force_pager = (
+        True
+        if (args.pager is not None or args.search or diff_block_count > 0)
+        else None
+    )
     if not is_tty or args.no_pager or force_pager:
         line_count = 0
     else:
@@ -308,10 +339,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if use_pager:
         engine, cmd, env = build_pager_cmd(
             filename=args.file,
-            search_query=args.search,
+            search_query=effective_search,
             pager_cmd=args.pager_cmd,
             pager_opt=args.pager,
             left_margin=left_margin,
+            diff_count=diff_block_count,
         )
         if engine in ("nvim", "vim") and left_margin > 0:
             if hasattr(document_renderable, "left_margin"):
